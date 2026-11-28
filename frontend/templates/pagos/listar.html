@@ -39,7 +39,7 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ url_for('imprimir_reporte_pagos_dia', fecha=fecha_filtro) }}" target="_blank" class="btn btn-light fw-bold shadow-sm text-danger" title="Generar e imprimir informe oficial en PDF">
+            <a href="{{ url_for('quotes.imprimir_reporte_pagos_dia', fecha=fecha_filtro) }}" target="_blank" class="btn btn-light fw-bold shadow-sm text-danger" title="Generar e imprimir informe oficial en PDF">
                 <i class="fas fa-file-pdf me-1"></i> Imprimir Reporte PDF del Día
             </a>
         </div>
@@ -57,14 +57,14 @@
             </div>
 
             {# Selector de fecha y botón imprimir #}
-            <form method="GET" action="{{ url_for('listar_pagos') }}" class="d-flex align-items-center gap-2 flex-wrap">
+            <form method="GET" action="{{ url_for('quotes.listar_pagos') }}" class="d-flex align-items-center gap-2 flex-wrap">
                 <label for="inputFechaFiltro" class="form-label small fw-bold text-muted mb-0">Fecha:</label>
                 <input type="date" id="inputFechaFiltro" name="fecha" value="{{ fecha_filtro }}" class="form-control form-control-sm" style="width: auto;">
                 <button type="submit" class="btn btn-sm btn-primary fw-semibold"><i class="fas fa-filter me-1"></i>Ver</button>
                 {% if not es_hoy %}
-                <a href="{{ url_for('listar_pagos') }}" class="btn btn-sm btn-outline-secondary" title="Volver al día de hoy">Hoy</a>
+                <a href="{{ url_for('quotes.listar_pagos') }}" class="btn btn-sm btn-outline-secondary" title="Volver al día de hoy">Hoy</a>
                 {% endif %}
-                <a href="{{ url_for('imprimir_reporte_pagos_dia', fecha=fecha_filtro) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-bold shadow-sm ms-1" title="Abrir reporte PDF para imprimir">
+                <a href="{{ url_for('quotes.imprimir_reporte_pagos_dia', fecha=fecha_filtro) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-bold shadow-sm ms-1" title="Abrir reporte PDF para imprimir">
                     <i class="fas fa-print me-1"></i> Imprimir PDF
                 </a>
             </form>
@@ -75,7 +75,7 @@
         <div class="mb-3 pt-2 border-top">
             <span class="text-muted small fw-semibold me-2"><i class="fas fa-clock-rotate-left me-1"></i>Días con cobros:</span>
             {% for item in fechas_disponibles %}
-                <a href="{{ url_for('listar_pagos', fecha=item['f']) }}" class="date-chip {% if item['f'] == fecha_filtro %}active{% endif %}" title="S/ {{ (item['total'] or 0)|dinero }} en {{ item['cantidad'] }} pagos">
+                <a href="{{ url_for('quotes.listar_pagos', fecha=item['f']) }}" class="date-chip {% if item['f'] == fecha_filtro %}active{% endif %}" title="S/ {{ (item['total'] or 0)|dinero }} en {{ item['cantidad'] }} pagos">
                     {{ item['f'][8:10] }}/{{ item['f'][5:7] }} ({{ item['cantidad'] }})
                 </a>
             {% endfor %}
@@ -126,7 +126,7 @@
                         <td class="text-center text-muted small">{{ loop.index }}</td>
                         <td class="text-center font-monospace">{{ p['hora'] }}</td>
                         <td>
-                            <a href="{{ url_for('detalle_cotizacion', id=p['cotizacion_id']) }}" class="fw-bold text-decoration-none">
+                            <a href="{{ url_for('quotes.detalle_cotizacion', id=p['cotizacion_id']) }}" class="fw-bold text-decoration-none">
                                 {{ p['numero_cotizacion'] or ('#' ~ p['cotizacion_id']) }}
                             </a>
                         </td>
@@ -182,14 +182,14 @@
             {% for c in cotizaciones %}
                 {% set saldo = (c['total'] or 0) - (c['abonado'] or 0) %}
                 <tr>
-                    <td><a href="{{ url_for('detalle_cotizacion', id=c['id']) }}" class="fw-bold">#{{ c['id'] }}</a></td>
+                    <td><a href="{{ url_for('quotes.detalle_cotizacion', id=c['id']) }}" class="fw-bold">#{{ c['id'] }}</a></td>
                     <td class="fw-semibold">{{ c['cliente_nombre'] }}</td><td>{{ c['fecha'] }}</td>
                     <td class="text-end">S/ {{ (c['total'] or 0)|dinero }}</td>
                     <td class="text-end text-success">S/ {{ (c['abonado'] or 0)|dinero }}</td>
                     <td class="text-end balance-value">S/ {{ saldo|dinero }}</td>
                     <td><span class="badge {{ 'text-bg-info' if c['estado']=='Parcial' else 'text-bg-warning' }}">{{ 'Pago parcial' if c['estado']=='Parcial' else 'Pendiente' }}</span></td>
                     <td><div class="payment-actions">
-                        <form class="payment-form" method="POST" action="{{ url_for('route_aprobar_cotizacion', cotizacion_id=c['id']) }}">
+                        <form class="payment-form" method="POST" action="{{ url_for('quotes.route_aprobar_cotizacion', cotizacion_id=c['id']) }}">
                             <input type="number" class="form-control form-control-sm" name="monto" min="0.01" max="{{ '%.2f'|format(saldo) }}" step="0.01" value="{{ '%.2f'|format(saldo) }}" required aria-label="Monto del abono">
                             <select class="form-select form-select-sm" name="tipo_pago" required aria-label="Medio de pago">
                                 <option value="" selected disabled>Medio</option><option>Efectivo</option><option>Yape</option><option>Plin</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option>
@@ -211,7 +211,7 @@
             <div class="modal fade" id="rechazarCotizacion{{ c['id'] }}" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
-                        <form method="POST" action="{{ url_for('rechazar_cotizacion', id=c['id']) }}">
+                        <form method="POST" action="{{ url_for('quotes.rechazar_cotizacion', id=c['id']) }}">
                             <div class="modal-header"><h5 class="modal-title">Rechazar cotización #{{ c['id'] }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
                             <div class="modal-body">
                                 <label class="form-label" for="observacionRechazo{{ c['id'] }}">Motivo u observación (obligatorio)</label>
@@ -243,7 +243,7 @@
                     {% for p in pagos %}
                     <tr>
                         <td>{{ p['fecha'] }}</td>
-                        <td><a href="{{ url_for('detalle_cotizacion', id=p['id']) }}" class="fw-semibold">{{ p['numero_cotizacion'] or ('#' ~ p['id']) }}</a></td>
+                        <td><a href="{{ url_for('quotes.detalle_cotizacion', id=p['id']) }}" class="fw-semibold">{{ p['numero_cotizacion'] or ('#' ~ p['id']) }}</a></td>
                         <td>{{ p['cliente_nombre'] }}</td>
                         <td><span class="badge text-bg-light border">{{ p['tipo_pago'] }}</span></td>
                         <td class="text-end fw-semibold text-success">S/ {{ (p['ingreso_total'] or 0)|dinero }}</td>

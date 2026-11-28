@@ -1,6 +1,9 @@
 """Administración del control de importaciones."""
 
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from io import BytesIO
+import datetime
+import sqlite3
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -13,7 +16,8 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from xml.sax.saxutils import escape
 from werkzeug.utils import secure_filename
 
-from backend.app import *  # noqa: F401,F403
+from database import crear_conexion
+
 from backend.routes.auth import admin_required
 
 
@@ -128,15 +132,19 @@ def _datos_formulario(formulario):
 
 
 def _siguiente_numero_importacion(conn):
-    ultimo = conn.execute(
-        """SELECT COALESCE(MAX(CAST(numero_importacion AS INTEGER)), 0)
-           FROM importaciones
-           WHERE numero_importacion NOT GLOB '*[^0-9]*'"""
-    ).fetchone()[0]
+    numeros = conn.execute(
+        'SELECT numero_importacion FROM importaciones'
+    ).fetchall()
+    ultimo = max(
+        (int(row[0]) for row in numeros if str(row[0]).isdigit()),
+        default=0,
+    )
     return str(ultimo + 1)
 
 
-@app.route('/importaciones')
+bp = Blueprint('importations', __name__)
+
+@bp.route('/importaciones')
 @admin_required
 def listar_importaciones():
     conn = crear_conexion()
@@ -175,7 +183,7 @@ def listar_importaciones():
     )
 
 
-@app.route('/importaciones/nueva', methods=['GET', 'POST'])
+@bp.route('/importaciones/nueva', methods=['GET', 'POST'])
 @admin_required
 def nueva_importacion():
     conn = crear_conexion()
@@ -185,6 +193,10 @@ def nueva_importacion():
             conn.execute('BEGIN IMMEDIATE')
             numero = datos['numero_importacion']
             if numero.lower() == 'auto':
+                if getattr(conn, 'is_postgresql', False):
+                    conn.execute(
+                        "SELECT pg_advisory_xact_lock(hashtext('gat:importacion_folio'))"
+                    )
                 numero = _siguiente_numero_importacion(conn)
             datos['numero_importacion'] = numero
             columnas = list(datos)
@@ -196,7 +208,7 @@ def nueva_importacion():
             conn.commit()
             flash('Importación registrada correctamente.', 'success')
             conn.close()
-            return redirect(url_for('listar_importaciones'))
+            return redirect(url_for('importations.listar_importaciones'))
         except ValueError as exc:
             conn.rollback()
             flash(str(exc), 'danger')
@@ -205,7 +217,7 @@ def nueva_importacion():
             flash('Ese número de importación ya está registrado.', 'danger')
         except Exception as exc:
             conn.rollback()
-            app.logger.exception('No se pudo registrar la importación.')
+            current_app.logger.exception('No se pudo registrar la importación.')
             flash(f'No se pudo registrar la importación: {exc}', 'danger')
         conn.close()
         datos_formulario = request.form
@@ -224,7 +236,7 @@ def nueva_importacion():
     )
 
 
-@app.route('/importaciones/<int:importacion_id>/editar', methods=['GET', 'POST'])
+@bp.route('/importaciones/<int:importacion_id>/editar', methods=['GET', 'POST'])
 @admin_required
 def editar_importacion(importacion_id):
     conn = crear_conexion()
@@ -234,7 +246,7 @@ def editar_importacion(importacion_id):
     if not existente:
         conn.close()
         flash('No se encontró la importación.', 'warning')
-        return redirect(url_for('listar_importaciones'))
+        return redirect(url_for('importations.listar_importaciones'))
 
     if request.method == 'POST':
         try:
@@ -250,13 +262,13 @@ def editar_importacion(importacion_id):
             conn.commit()
             flash('Importación actualizada correctamente.', 'success')
             conn.close()
-            return redirect(url_for('listar_importaciones'))
+            return redirect(url_for('importations.listar_importaciones'))
         except ValueError as exc:
             conn.rollback()
             flash(str(exc), 'danger')
         except Exception as exc:
             conn.rollback()
-            app.logger.exception('No se pudo actualizar la importación.')
+            current_app.logger.exception('No se pudo actualizar la importación.')
             flash(f'No se pudo actualizar la importación: {exc}', 'danger')
         conn.close()
         datos_formulario = request.form
@@ -271,7 +283,7 @@ def editar_importacion(importacion_id):
     )
 
 
-@app.route('/importaciones/exportar_excel')
+@bp.route('/importaciones/exportar_excel')
 @admin_required
 def exportar_importaciones_excel():
     conn = crear_conexion()
@@ -320,7 +332,7 @@ def exportar_importaciones_excel():
     )
 
 
-@app.route('/importaciones/exportar_pdf')
+@bp.route('/importaciones/exportar_pdf')
 @admin_required
 def exportar_importaciones_pdf():
     conn = crear_conexion()
@@ -434,7 +446,7 @@ def exportar_importaciones_pdf():
     )
 
 
-@app.route('/api/dashboard_importaciones')
+@bp.route('/api/dashboard_importaciones')
 @admin_required
 def api_dashboard_importaciones():
     conn = crear_conexion()

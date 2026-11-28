@@ -1,12 +1,12 @@
 import pandas as pd
 import os
+from backend.settings import EXCEL_PATH, PROJECT_ROOT
 
 # --- BUSCAR EL ARCHIVO EXCEL ---
 def encontrar_excel():
     posibles_rutas = [
-        os.environ.get('GAT_EXCEL_PATH'),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'PRODUCTOS.xlsx'),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'PRODUCTS.xlsx'),
+        EXCEL_PATH,
+        os.path.join(PROJECT_ROOT, 'PRODUCTS.xlsx'),
     ]
     for ruta in posibles_rutas:
         if ruta and os.path.exists(ruta):

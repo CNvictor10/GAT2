@@ -53,13 +53,13 @@ def main():
             )
             mensaje = 'Cuenta existente habilitada como administradora.'
         else:
-            conn.execute(
+            nuevo_usuario = conn.execute(
                 """INSERT INTO usuarios
                    (nombre, dni, email, password, rol, activo, debe_cambiar_password)
-                   VALUES (?, ?, ?, ?, 'admin', 1, 0)""",
+                   VALUES (?, ?, ?, ?, 'admin', 1, 0) RETURNING id""",
                 (nombre, dni, f'dni-{dni}@users.invalid', hash_password),
-            )
-            administrador_id = conn.execute('SELECT last_insert_rowid()').fetchone()[0]
+            ).fetchone()
+            administrador_id = nuevo_usuario[0]
             mensaje = 'Cuenta administradora creada.'
         # El alta inicial deja una sola cuenta con control total. Otros administradores
         # podrán añadirse después desde el panel y por decisión explícita del titular.

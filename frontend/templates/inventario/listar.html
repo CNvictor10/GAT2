@@ -13,9 +13,9 @@
             <p class="inventory-subtitle">Consulta existencias, precios y alertas de productos desde un solo lugar.</p>
         </div>
         <div class="inventory-actions">
-            <a href="{{ url_for('exportar_inventario_excel', search_query=search_query) }}" class="btn btn-success"><i class="fas fa-file-excel"></i>Descargar Excel</a>
-            <a href="{{ url_for('agregar_inventario') }}" class="btn btn-primary"><i class="fas fa-plus"></i>{{ t('inv_btn_nuevo') }}</a>
-            <a href="{{ url_for('menu_inicio') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i>{{ t('btn_volver_inicio') }}</a>
+            <a href="{{ url_for('inventory.exportar_inventario_excel', search_query=search_query) }}" class="btn btn-success"><i class="fas fa-file-excel"></i>Descargar Excel</a>
+            <a href="{{ url_for('inventory.agregar_inventario') }}" class="btn btn-primary"><i class="fas fa-plus"></i>{{ t('inv_btn_nuevo') }}</a>
+            <a href="{{ url_for('dashboard.menu_inicio') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i>{{ t('btn_volver_inicio') }}</a>
         </div>
     </header>
 
@@ -32,11 +32,11 @@
 
     <section class="inventory-panel" aria-label="Listado de productos">
         <div class="inventory-toolbar">
-            <form action="{{ url_for('listar_inventario') }}" method="GET" class="input-group inventory-search">
+            <form action="{{ url_for('inventory.listar_inventario') }}" method="GET" class="input-group inventory-search">
                 <span class="input-group-text bg-white text-muted"><i class="fas fa-search"></i></span>
                 <input type="search" class="form-control border-start-0" name="search_query" placeholder="Buscar producto por nombre" value="{{ search_query or '' }}" aria-label="Buscar producto">
                 <button type="submit" class="btn btn-outline-primary">Buscar</button>
-                {% if search_query %}<a href="{{ url_for('listar_inventario') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="fas fa-times"></i></a>{% endif %}
+                {% if search_query %}<a href="{{ url_for('inventory.listar_inventario') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="fas fa-times"></i></a>{% endif %}
             </form>
             <div class="inventory-count">Mostrando <strong>{{ inventario|length }}</strong> producto(s)</div>
         </div>
@@ -51,7 +51,7 @@
                 <tbody>
                 {% for item in inventario %}
                     <tr>
-                        <td>{% if item['imagen'] %}<img class="product-thumb" src="{{ url_for('static', filename=item['imagen']) }}" alt="Foto de {{ item['nombre'] }}" loading="lazy">{% else %}<span class="product-thumb product-thumb-placeholder" title="Este producto aún no tiene foto" aria-label="Sin foto"><i class="fas fa-camera"></i></span>{% endif %}</td>
+                        <td>{% if item['imagen'] %}<img class="product-thumb" src="{{ url_for('product_media', filename=item['imagen'].split('/')[-1]) }}" alt="Foto de {{ item['nombre'] }}" loading="lazy">{% else %}<span class="product-thumb product-thumb-placeholder" title="Este producto aún no tiene foto" aria-label="Sin foto"><i class="fas fa-camera"></i></span>{% endif %}</td>
                         <td>
                             <span class="product-primary">
                                 {% if idioma_actual == 'en' and item['nombre_en'] %}{{ item['nombre_en'] }}{% elif idioma_actual == 'zh' and item['nombre_zh'] %}{{ item['nombre_zh'] }}{% else %}{{ item['nombre'] }}{% endif %}
@@ -67,9 +67,9 @@
                         <td class="text-end money">S/ {{ item['precio_unitario']|dinero }}</td>
                         <td class="inventory-code">{{ item['umbral_stock'] }} unid.</td>
                         <td><div class="inventory-row-actions">
-                            {% if not item['imagen'] %}<a href="{{ url_for('editar_inventario', id=item['id']) }}#imagen" class="btn btn-sm btn-outline-secondary"><i class="fas fa-camera me-1"></i>Añadir foto</a>{% endif %}
-                            <a href="{{ url_for('editar_inventario', id=item['id']) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-pen me-1"></i>Editar</a>
-                            <form action="{{ url_for('eliminar_inventario', id=item['id']) }}" method="POST" class="m-0" onsubmit="return confirm('{{ t('msg_conf_eliminar_prod') }} {{ item['nombre'] }}?')">
+                            {% if not item['imagen'] %}<a href="{{ url_for('inventory.editar_inventario', id=item['id']) }}#imagen" class="btn btn-sm btn-outline-secondary"><i class="fas fa-camera me-1"></i>Añadir foto</a>{% endif %}
+                            <a href="{{ url_for('inventory.editar_inventario', id=item['id']) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-pen me-1"></i>Editar</a>
+                            <form action="{{ url_for('inventory.eliminar_inventario', id=item['id']) }}" method="POST" class="m-0" onsubmit="return confirm('{{ t('msg_conf_eliminar_prod') }} {{ item['nombre'] }}?')">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Eliminar</button>
                             </form>
                         </div></td>
@@ -84,7 +84,7 @@
 
     <details class="inventory-panel inventory-import">
         <summary><i class="fas fa-file-import me-2"></i>Importar o actualizar productos desde Excel</summary>
-        <form action="{{ url_for('importar_inventario_excel') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-end">
+        <form action="{{ url_for('inventory.importar_inventario_excel') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-end">
             <div class="col-md-8"><label for="archivo_excel" class="form-label small fw-semibold">Archivo Excel (.xlsx)</label><input class="form-control" type="file" id="archivo_excel" name="archivo_excel" accept=".xlsx" required><small class="text-muted">Se conservan las existencias existentes; los productos nuevos empiezan con stock 0.</small></div>
             <div class="col-md-4"><button type="submit" class="btn btn-outline-primary w-100"><i class="fas fa-upload me-2"></i>Importar Excel</button></div>
         </form>

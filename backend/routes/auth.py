@@ -1,10 +1,11 @@
 """Rutas de autenticación, registro y sesiones."""
 
-from backend.app import *  # noqa: F401,F403
-from flask import abort
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
+import flask_login
+from werkzeug.security import check_password_hash, generate_password_hash
 
-asegurar_columna_dni_usuarios()
-asegurar_columnas_administracion_usuarios()
+from backend.extensions import login_manager
+from database import crear_conexion
 
 
 class User(flask_login.UserMixin):
@@ -47,7 +48,7 @@ def admin_required(view):
         es_administrador = (
             getattr(flask_login.current_user, 'rol', None) == 'admin'
             and str(getattr(flask_login.current_user, 'id', ''))
-            == str(app.config.get('ADMIN_PRINCIPAL_ID', 1))
+            == str(current_app.config.get('ADMIN_PRINCIPAL_ID', 1))
         )
         if not es_administrador:
             abort(403)
@@ -68,9 +69,9 @@ def role_required(*roles):
             es_administrador = (
                 rol == 'admin'
                 and str(getattr(flask_login.current_user, 'id', ''))
-                == str(app.config.get('ADMIN_PRINCIPAL_ID', 1))
+                == str(current_app.config.get('ADMIN_PRINCIPAL_ID', 1))
             )
-            if not es_administrador and rol != 'usuario' and rol not in roles:
+            if not es_administrador and rol not in roles:
                 abort(403)
             return view(*args, **kwargs)
         return wrapped
@@ -81,32 +82,34 @@ def destino_inicio():
     """Envía a cada cuenta a su pantalla inicial según el rol asignado."""
     rol = getattr(flask_login.current_user, 'rol', None)
     destinos = {
-        'admin': 'menu_inicio',
-        'inventario': 'listar_inventario',
-        'ventas': 'listar_cotizaciones',
-        'caja': 'cierre_caja',
+        'admin': 'dashboard.menu_inicio',
+        'inventario': 'inventory.listar_inventario',
+        'ventas': 'quotes.listar_cotizaciones',
+        'caja': 'cash_closing.cierre_caja',
     }
-    return redirect(url_for(destinos.get(rol, 'menu_inicio')))
+    return redirect(url_for(destinos.get(rol, 'dashboard.menu_inicio')))
 
 
-@app.before_request
+bp = Blueprint('auth', __name__)
+
+@bp.before_app_request
 def requerir_cambio_de_password():
     if (
         flask_login.current_user.is_authenticated
         and flask_login.current_user.debe_cambiar_password
-        and request.endpoint not in {'cambiar_password', 'logout', 'static'}
+        and request.endpoint not in {'auth.cambiar_password', 'auth.logout', 'static'}
     ):
-        return redirect(url_for('cambiar_password'))
+        return redirect(url_for('auth.cambiar_password'))
 
 
-@app.route("/")
+@bp.route("/")
 def raiz():
     if flask_login.current_user.is_authenticated:
         return destino_inicio()
     return render_template("landing.html")
 
 
-@app.route("/login", methods=["GET", "POST"])
+@bp.route("/login", methods=["GET", "POST"])
 def login():
     if flask_login.current_user.is_authenticated:
         return destino_inicio()
@@ -131,7 +134,7 @@ def login():
             )
             session['auth_version'] = user_data[6]
             if user_data[5]:
-                return redirect(url_for('cambiar_password'))
+                return redirect(url_for('auth.cambiar_password'))
             flash("Bienvenido", "success")
             return destino_inicio()
         flash("Credenciales incorrectas", "danger")
@@ -139,22 +142,22 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout")
+@bp.route("/logout", methods=["POST"])
 @flask_login.login_required
 def logout():
     flask_login.logout_user()
-    return redirect(url_for("login"))
+    return redirect(url_for("auth.login"))
 
 
-@app.route("/registro", methods=["GET", "POST"])
+@bp.route("/registro", methods=["GET", "POST"])
 def registro():
     if flask_login.current_user.is_authenticated:
         return destino_inicio()
     flash('Las cuentas las crea el administrador y asigna el área de trabajo.', 'info')
-    return redirect(url_for('login'))
+    return redirect(url_for('auth.login'))
 
 
-@app.route('/cambiar-password', methods=['GET', 'POST'])
+@bp.route('/cambiar-password', methods=['GET', 'POST'])
 @flask_login.login_required
 def cambiar_password():
     if request.method == 'POST':
@@ -175,5 +178,5 @@ def cambiar_password():
             conn.close()
             session['auth_version'] = int(session.get('auth_version', 0)) + 1
             flash('Contraseña actualizada.', 'success')
-            return redirect(url_for('menu_inicio'))
+            return redirect(url_for('dashboard.menu_inicio'))
     return render_template('cambiar_password.html')

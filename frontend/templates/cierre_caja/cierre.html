@@ -77,7 +77,7 @@
         <p class="text-muted small m-0">Controla ventas manuales, consolida ingresos del día y efectúa arqueos.</p>
     </div>
     <div class="d-flex align-items-center gap-2">
-        <a href="{{ url_for('imprimir_reporte_pagos_dia', fecha=fecha_operativa_iso) }}" target="_blank" class="btn btn-outline-danger fw-bold shadow-sm" title="Imprimir el reporte de cobros de esta fecha sin necesidad de haber cerrado la caja">
+        <a href="{{ url_for('quotes.imprimir_reporte_pagos_dia', fecha=fecha_operativa_iso) }}" target="_blank" class="btn btn-outline-danger fw-bold shadow-sm" title="Imprimir el reporte de cobros de esta fecha sin necesidad de haber cerrado la caja">
             <i class="fas fa-file-pdf me-1"></i> Imprimir detalle de cobros (PDF)
         </a>
     </div>
@@ -88,9 +88,9 @@
     <div class="small">
         <i class="fas fa-calendar-check me-1"></i>
         <strong>Días con cobros por auditar/cerrar:</strong>
-        <a href="{{ url_for('cierre_caja') }}" class="badge {% if fecha_operativa_iso == today_iso %}bg-primary text-white{% else %}bg-white text-dark border{% endif %} text-decoration-none ms-1 px-2 py-1">Hoy</a>
+        <a href="{{ url_for('cash_closing.cierre_caja') }}" class="badge {% if fecha_operativa_iso == today_iso %}bg-primary text-white{% else %}bg-white text-dark border{% endif %} text-decoration-none ms-1 px-2 py-1">Hoy</a>
         {% for fp in fechas_pendientes %}
-            <a href="{{ url_for('cierre_caja', fecha=fp) }}" class="badge {% if fp == fecha_operativa_iso %}bg-primary text-white{% else %}bg-white text-dark border{% endif %} text-decoration-none ms-1 px-2 py-1">
+            <a href="{{ url_for('cash_closing.cierre_caja', fecha=fp) }}" class="badge {% if fp == fecha_operativa_iso %}bg-primary text-white{% else %}bg-white text-dark border{% endif %} text-decoration-none ms-1 px-2 py-1">
                 {{ fp[8:10] }}/{{ fp[5:7] }}/{{ fp[0:4] }}
             </a>
         {% endfor %}
@@ -117,7 +117,7 @@
                     <i class="fas fa-plus-circle text-primary me-2"></i>Nueva Venta Manual
                 </h2>
                 <div class="d-flex gap-2">
-                    <a href="{{ url_for('menu_inicio') }}" class="btn btn-sm btn-light border text-muted">
+                    <a href="{{ url_for('dashboard.menu_inicio') }}" class="btn btn-sm btn-light border text-muted">
                         <i class="fas fa-arrow-left me-1"></i> Inicio
                     </a>
                 </div>
@@ -229,7 +229,7 @@
 
             <input type="hidden" id="desglose_cotizaciones_db" value='{{ desglose_ventas | tojson }}'>
             {% if not cierre_ya_registrado %}
-            <form action="{{ url_for('cierre_caja', fecha=fecha_operativa_iso) }}" method="post" class="m-0">
+            <form action="{{ url_for('cash_closing.cierre_caja', fecha=fecha_operativa_iso) }}" method="post" class="m-0">
 
                 {# CAJA CHICA / EFECTIVO FÍSICO EXTERNO #}
                 <h3 class="h6 fw-bold text-dark mb-3"><i class="fas fa-sliders text-secondary me-2"></i>Ajustes de efectivo</h3>
@@ -325,7 +325,7 @@
                 <button type="button" class="btn btn-sm btn-outline-primary btn-detalle-cierre" data-bs-toggle="modal" data-bs-target="#detalleCierreModal" data-id="{{ item.id }}" data-fecha="{{ item.fecha }}" data-cotizaciones='{{ item.cotizaciones_dia | tojson | safe }}'>
                     <i class="fas fa-list-ul me-1"></i>Detalle
                 </button>
-                <a class="btn btn-sm btn-light border ms-1" href="{{ url_for('imprimir_cierre_caja', cierre_id=item.id) }}" title="Descargar cierre PDF"><i class="fas fa-file-pdf text-danger"></i></a>
+                <a class="btn btn-sm btn-light border ms-1" href="{{ url_for('cash_closing.imprimir_cierre_caja', cierre_id=item.id) }}" title="Descargar cierre PDF"><i class="fas fa-file-pdf text-danger"></i></a>
             </td>
         </tr>{% else %}<tr><td colspan="6" class="text-center text-muted">Todavía no hay cierres registrados.</td></tr>{% endfor %}</tbody>
     </table></div>
@@ -354,7 +354,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     const segundosHastaCambio = {{ segundos_hasta_cambio | tojson }};
     window.setTimeout(
-        () => { window.location.href = {{ url_for('cierre_caja') | tojson }}; },
+        () => { window.location.href = {{ url_for('cash_closing.cierre_caja') | tojson }}; },
         Math.max(1000, segundosHastaCambio * 1000 + 1000)
     );
 

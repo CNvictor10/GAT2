@@ -6,7 +6,7 @@
 <div class="container mt-4">
     <h2 class="mb-4">✏️ {{ t('btn_editar') }} {{ t('caja_titulo') }}</h2>
 
-    <form action="{{ url_for('editar_cierre_caja', id=cierre.id) }}" method="POST">
+    <form action="{{ url_for('cash_closing.editar_cierre_caja', id=cierre.id) }}" method="POST">
 
         <div class="mb-3">
             <label for="fecha" class="form-label">{{ t('cot_col_fecha') }}</label>
@@ -79,7 +79,7 @@
         <input type="hidden" id="cierre_total_dia" name="cierre_total_dia" value="{{ cierre.cierre_total_dia }}">
 
         <button type="submit" class="btn btn-primary">💾 {{ t('btn_guardar') }}</button>
-        <a href="{{ url_for('cierre_caja') }}" class="btn btn-secondary">{{ t('btn_cancelar') }}</a>
+        <a href="{{ url_for('cash_closing.cierre_caja') }}" class="btn btn-secondary">{{ t('btn_cancelar') }}</a>
     </form>
 </div>
 

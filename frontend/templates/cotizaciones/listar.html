@@ -10,17 +10,17 @@
     <header class="quotes-header">
         <div><h1 class="quotes-title"><i class="fas fa-file-invoice-dollar me-2 text-primary"></i>{{ t('COTIZACIONES') }}</h1><p class="quotes-subtitle">El folio se reinicia cada mes. Consulta cotizaciones, estado, cliente y creador.</p></div>
         <div class="quotes-actions">
-            <a href="{{ url_for('nueva_cotizacion') }}" class="btn btn-primary"><i class="fas fa-plus"></i>{{ t('cot_btn_nueva') }}</a>
-            <a href="{{ url_for('menu_inicio') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i>{{ t('btn_volver_inicio') }}</a>
+            <a href="{{ url_for('quotes.nueva_cotizacion') }}" class="btn btn-primary"><i class="fas fa-plus"></i>{{ t('cot_btn_nueva') }}</a>
+            <a href="{{ url_for('dashboard.menu_inicio') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i>{{ t('btn_volver_inicio') }}</a>
         </div>
     </header>
 
     <section class="quotes-toolbar">
-        <form action="{{ url_for('listar_cotizaciones') }}" method="GET" class="input-group quotes-search">
+        <form action="{{ url_for('quotes.listar_cotizaciones') }}" method="GET" class="input-group quotes-search">
             <span class="input-group-text bg-white text-muted"><i class="fas fa-search"></i></span>
             <input type="search" class="form-control border-start-0" name="search_query" placeholder="Buscar por cliente o folio mensual" value="{{ search_query or '' }}" aria-label="Buscar cliente o folio mensual">
             <button type="submit" class="btn btn-outline-primary">Buscar</button>
-            {% if search_query %}<a href="{{ url_for('listar_cotizaciones') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="fas fa-times"></i></a>{% endif %}
+            {% if search_query %}<a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="fas fa-times"></i></a>{% endif %}
         </form>
         <span class="small text-muted">{{ cotizaciones|length }} cotización(es)</span>
     </section>
@@ -47,8 +47,8 @@
                     </td>
                     <td>{{ cotizacion[5] }}</td>
                     <td><div class="quote-actions">
-                        <a href="{{ url_for('detalle_cotizacion', id=cotizacion[0]) }}" class="btn btn-sm btn-outline-primary" title="{{ t('btn_ver_detalle') }}"><i class="fas fa-eye me-1"></i>Ver</a>
-                        {% if current_user.rol == 'admin' %}<form action="{{ url_for('eliminar_cotizacion', id=cotizacion[0]) }}" method="POST" class="m-0" onsubmit="return confirm('{{ t('confirm_eliminar_cot').format(cotizacion[0]) }}')"><button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t('btn_eliminar') }}"><i class="fas fa-trash me-1"></i>Eliminar</button></form>{% endif %}
+                        <a href="{{ url_for('quotes.detalle_cotizacion', id=cotizacion[0]) }}" class="btn btn-sm btn-outline-primary" title="{{ t('btn_ver_detalle') }}"><i class="fas fa-eye me-1"></i>Ver</a>
+                        {% if current_user.rol == 'admin' %}<form action="{{ url_for('quotes.eliminar_cotizacion', id=cotizacion[0]) }}" method="POST" class="m-0" onsubmit="return confirm('{{ t('confirm_eliminar_cot').format(cotizacion[0]) }}')"><button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t('btn_eliminar') }}"><i class="fas fa-trash me-1"></i>Eliminar</button></form>{% endif %}
                     </div></td>
                 </tr>
             {% else %}

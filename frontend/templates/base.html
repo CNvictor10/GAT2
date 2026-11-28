@@ -23,7 +23,7 @@
 
         <aside class="sidebar" id="sidebarMenu">
             <div class="brand-container">
-                <a href="{{ url_for('menu_inicio') }}">
+                <a href="{{ url_for('dashboard.menu_inicio') }}">
                     <img src="{{ url_for('static', filename='images/donglai.png', v='logo-20261019') }}" alt="Logo Donglai" class="brand-logo">
                 </a>
             </div>
@@ -31,63 +31,66 @@
             <ul class="sidebar-menu">
                 {% if current_user.is_authenticated %}
                 <li>
-                    <a href="{{ url_for('menu_inicio') }}" class="sidebar-link {% if request.endpoint == 'menu_inicio' %}active{% endif %}">
+                    <a href="{{ url_for('dashboard.menu_inicio') }}" class="sidebar-link {% if request.endpoint == 'dashboard.menu_inicio' %}active{% endif %}">
                         <i class="fas fa-chart-pie"></i> {{ t('menu_dashboard') }}
                     </a>
                 </li>
-                {% if current_user.rol in ['admin', 'inventario', 'usuario'] %}
+                {% if current_user.rol in ['admin', 'inventario'] %}
                 <li>
-                    <a href="{{ url_for('listar_inventario') }}" class="sidebar-link {% if request.endpoint == 'listar_inventario' %}active{% endif %}">
+                    <a href="{{ url_for('inventory.listar_inventario') }}" class="sidebar-link {% if request.endpoint == 'inventory.listar_inventario' %}active{% endif %}">
                         <i class="fas fa-boxes-stacked"></i> {{ t('menu_inventario') }}
                     </a>
                 </li>
                 {% endif %}
-                {% if current_user.rol in ['admin', 'ventas', 'usuario'] %}
+                {% if current_user.rol in ['admin', 'ventas'] %}
                 <li>
-                    <a href="{{ url_for('listar_cotizaciones') }}" class="sidebar-link {% if request.endpoint == 'listar_cotizaciones' %}active{% endif %}">
+                    <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="sidebar-link {% if request.endpoint == 'quotes.listar_cotizaciones' %}active{% endif %}">
                         <i class="fas fa-file-invoice-dollar"></i> {{ t('menu_cotizaciones') }}
                     </a>
                 </li>
                 {% endif %}
-                {% if current_user.rol in ['admin', 'ventas', 'caja', 'usuario'] %}
+                {% if current_user.rol in ['admin', 'ventas', 'caja'] %}
                 <li>
-                    <a href="{{ url_for('listar_pagos') }}" class="sidebar-link {% if request.endpoint == 'listar_pagos' %}active{% endif %}">
+                    <a href="{{ url_for('quotes.listar_pagos') }}" class="sidebar-link {% if request.endpoint == 'quotes.listar_pagos' %}active{% endif %}">
                         <i class="fas fa-money-bill-transfer"></i> Pagos
                     </a>
                 </li>
                 {% endif %}
-                {% if current_user.rol in ['admin', 'caja', 'usuario'] %}
+                {% if current_user.rol in ['admin', 'caja'] %}
                 <li>
-                    <a href="{{ url_for('cierre_caja') }}" class="sidebar-link {% if request.endpoint in ['cierre_caja', 'historial_cierre_caja', 'editar_cierre_caja'] %}active{% endif %}">
+                    <a href="{{ url_for('cash_closing.cierre_caja') }}" class="sidebar-link {% if request.endpoint in ['cash_closing.cierre_caja', 'cash_closing.historial_cierre_caja', 'cash_closing.editar_cierre_caja'] %}active{% endif %}">
                         <i class="fas fa-cash-register"></i> {{ t('menu_cierre_caja') }}
                     </a>
                 </li>
                 {% endif %}
                 {% if current_user.rol == 'admin' and current_user.id|string == admin_principal_id|string %}
                 <li>
-                    <a href="{{ url_for('administrar_usuarios') }}" class="sidebar-link {% if request.endpoint == 'administrar_usuarios' %}active{% endif %}">
+                    <a href="{{ url_for('admin.administrar_usuarios') }}" class="sidebar-link {% if request.endpoint == 'admin.administrar_usuarios' %}active{% endif %}">
                         <i class="fas fa-users-cog"></i> Administrar usuarios
                     </a>
                 </li>
                 <li>
-                    <a href="{{ url_for('administrar_razones_sociales') }}" class="sidebar-link {% if request.endpoint == 'administrar_razones_sociales' %}active{% endif %}">
+                    <a href="{{ url_for('admin.administrar_razones_sociales') }}" class="sidebar-link {% if request.endpoint == 'admin.administrar_razones_sociales' %}active{% endif %}">
                         <i class="fas fa-building"></i> Razones sociales
                     </a>
                 </li>
                 <li>
-                    <a href="{{ url_for('listar_importaciones') }}" class="sidebar-link {% if request.endpoint in ['listar_importaciones', 'nueva_importacion', 'editar_importacion', 'exportar_importaciones_excel', 'exportar_importaciones_pdf'] %}active{% endif %}">
+                    <a href="{{ url_for('importations.listar_importaciones') }}" class="sidebar-link {% if request.endpoint in ['importations.listar_importaciones', 'importations.nueva_importacion', 'importations.editar_importacion', 'importations.exportar_importaciones_excel', 'importations.exportar_importaciones_pdf'] %}active{% endif %}">
                         <i class="fas fa-ship"></i> Control de importaciones
                     </a>
                 </li>
                 {% endif %}
                 <li class="mt-4">
-                    <a href="{{ url_for('logout') }}" class="sidebar-link text-danger-hover">
-                        <i class="fas fa-arrow-right-from-bracket"></i> {{ t('menu_cerrar_sesion') }}
-                    </a>
+                    <form action="{{ url_for('auth.logout') }}" method="POST" class="m-0">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="sidebar-link text-danger-hover border-0 w-100 text-start bg-transparent">
+                            <i class="fas fa-arrow-right-from-bracket"></i> {{ t('menu_cerrar_sesion') }}
+                        </button>
+                    </form>
                 </li>
                 {% else %}
                 <li>
-                    <a href="{{ url_for('login') }}" class="sidebar-link">
+                    <a href="{{ url_for('auth.login') }}" class="sidebar-link">
                         <i class="fas fa-key"></i> {{ t('menu_iniciar_sesion') }}
                     </a>
                 </li>
@@ -107,7 +110,7 @@
                         <i class="fas fa-bars text-dark" style="font-size: 1.3rem;"></i>
                     </button>
                     
-                    <a class="navbar-brand d-lg-none fw-bold text-dark" href="{{ url_for('menu_inicio') }}">
+                    <a class="navbar-brand d-lg-none fw-bold text-dark" href="{{ url_for('dashboard.menu_inicio') }}">
                          Donglai ERP
                     </a>
 
@@ -122,9 +125,12 @@
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2" aria-labelledby="navbarDropdown">
                                 <li>
-                                    <a class="dropdown-item text-danger" href="{{ url_for('logout') }}">
-                                        <i class="fas fa-sign-out-alt me-2"></i>{{ t('menu_cerrar_sesion') }}
-                                    </a>
+                                    <form action="{{ url_for('auth.logout') }}" method="POST" class="m-0 px-2">
+                                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="dropdown-item text-danger border-0 bg-transparent">
+                                            <i class="fas fa-sign-out-alt me-2"></i>{{ t('menu_cerrar_sesion') }}
+                                        </button>
+                                    </form>
                                 </li>
                             </ul>
                         </div>
@@ -173,6 +179,17 @@
 
         // Auto-cerrar alertas en 5 segundos para mantener el dashboard limpio
         document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('form[method]').forEach(function(form) {
+                if (form.method.toUpperCase() !== 'POST') return;
+                if (!form.querySelector('input[name="_csrf_token"]')) {
+                    const csrf = document.createElement('input');
+                    csrf.type = 'hidden';
+                    csrf.name = '_csrf_token';
+                    csrf.value = {{ csrf_token() | tojson }};
+                    form.prepend(csrf);
+                }
+            });
+
             document.querySelectorAll('[data-toggle-password]').forEach(function(button) {
                 button.addEventListener('click', function() {
                     const input = document.querySelector(button.dataset.target);

@@ -9,7 +9,7 @@
             <h1 class="h3 mb-1">Administrar usuarios</h1>
             <p class="text-muted mb-0">Crea cuentas, asigna áreas y administra los accesos.</p>
         </div>
-        <a href="{{ url_for('menu_inicio') }}" class="btn btn-outline-secondary">
+        <a href="{{ url_for('dashboard.menu_inicio') }}" class="btn btn-outline-secondary">
             <i class="fas fa-arrow-left me-1"></i>Volver al inicio
         </a>
     </div>
@@ -21,7 +21,7 @@
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <h2 class="h5">Crear cuenta de trabajador</h2>
-            <form method="POST" action="{{ url_for('crear_usuario_trabajador') }}" class="row g-3 align-items-end">
+            <form method="POST" action="{{ url_for('admin.crear_usuario_trabajador') }}" class="row g-3 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label" for="nuevo-nombre">Nombre completo</label>
                     <input class="form-control" id="nuevo-nombre" name="nombre" maxlength="100" required>
@@ -64,7 +64,7 @@
                     </td>
                     <td>{{ usuario['dni'] or usuario['email'] or '—' }}</td>
                     <td>
-                        <form method="POST" action="{{ url_for('actualizar_celular_usuario', usuario_id=usuario['id']) }}" class="d-flex gap-2">
+                        <form method="POST" action="{{ url_for('admin.actualizar_celular_usuario', usuario_id=usuario['id']) }}" class="d-flex gap-2">
                             <input class="form-control form-control-sm" type="tel" name="celular" value="{{ usuario['celular'] or '' }}" maxlength="30" autocomplete="tel" aria-label="Celular de {{ usuario['nombre'] }}" required>
                             <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Guardar celular</button>
                         </form>
@@ -82,7 +82,7 @@
                     </td>
                     <td>
                         <div class="d-flex flex-wrap gap-2">
-                            <form method="POST" action="{{ url_for('cambiar_estado_usuario', usuario_id=usuario['id']) }}">
+                            <form method="POST" action="{{ url_for('admin.cambiar_estado_usuario', usuario_id=usuario['id']) }}">
                                 {% if usuario['activo'] %}
                                     <input type="hidden" name="activo" value="0">
                                     <button class="btn btn-sm btn-outline-warning" type="submit" {% if usuario['id']|string == current_user.id|string %}disabled{% endif %}>Desactivar</button>
@@ -91,11 +91,11 @@
                                     <button class="btn btn-sm btn-outline-success" type="submit">Activar</button>
                                 {% endif %}
                             </form>
-                            <form method="POST" action="{{ url_for('restablecer_password_usuario', usuario_id=usuario['id']) }}">
+                            <form method="POST" action="{{ url_for('admin.restablecer_password_usuario', usuario_id=usuario['id']) }}">
                                 <button class="btn btn-sm btn-outline-danger" type="submit">Restablecer contraseña</button>
                             </form>
                             {% if usuario['id']|string != current_user.id|string %}
-                            <form method="POST" action="{{ url_for('eliminar_usuario', usuario_id=usuario['id']) }}"
+                            <form method="POST" action="{{ url_for('admin.eliminar_usuario', usuario_id=usuario['id']) }}"
                                   onsubmit="return confirm('?Eliminar esta cuenta? Si tiene historial, tendr?s que desactivarla.');">
                                 <button class="btn btn-sm btn-danger" type="submit">Eliminar</button>
                             </form>

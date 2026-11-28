@@ -1,9 +1,13 @@
 """Administración de cuentas y accesos."""
 
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+import flask_login
 import secrets
 import re
+import sqlite3
+from database import crear_conexion
+from werkzeug.security import generate_password_hash
 
-from backend.app import *  # noqa: F401,F403
 from backend.routes.auth import admin_required
 
 ROLES = {'usuario'}
@@ -16,7 +20,9 @@ def celular_valido(celular):
     )
 
 
-@app.route('/admin/usuarios')
+bp = Blueprint('admin', __name__)
+
+@bp.route('/admin/usuarios')
 @admin_required
 def administrar_usuarios():
     conn = crear_conexion()
@@ -31,7 +37,7 @@ def administrar_usuarios():
     return render_template('admin/usuarios.html', usuarios=usuarios)
 
 
-@app.route('/admin/razones-sociales')
+@bp.route('/admin/razones-sociales')
 @admin_required
 def administrar_razones_sociales():
     conn = crear_conexion()
@@ -43,7 +49,7 @@ def administrar_razones_sociales():
     return render_template('admin/razones_sociales.html', razones=razones)
 
 
-@app.route('/admin/razones-sociales/crear', methods=['POST'])
+@bp.route('/admin/razones-sociales/crear', methods=['POST'])
 @admin_required
 def crear_razon_social():
     nombre = request.form.get('nombre', '').strip()
@@ -52,10 +58,10 @@ def crear_razon_social():
     medios_pago = request.form.get('medios_pago', '').strip()
     if not nombre:
         flash('Escribe el nombre legal de la razón social.', 'danger')
-        return redirect(url_for('administrar_razones_sociales'))
+        return redirect(url_for('admin.administrar_razones_sociales'))
     if ruc and not re.fullmatch(r'\d{11}', ruc):
         flash('El RUC debe contener 11 dígitos o quedar vacío.', 'danger')
-        return redirect(url_for('administrar_razones_sociales'))
+        return redirect(url_for('admin.administrar_razones_sociales'))
 
     conn = crear_conexion()
     try:
@@ -71,10 +77,10 @@ def crear_razon_social():
         flash('Razón social agregada.', 'success')
     finally:
         conn.close()
-    return redirect(url_for('administrar_razones_sociales'))
+    return redirect(url_for('admin.administrar_razones_sociales'))
 
 
-@app.route('/admin/razones-sociales/<int:razon_id>/actualizar', methods=['POST'])
+@bp.route('/admin/razones-sociales/<int:razon_id>/actualizar', methods=['POST'])
 @admin_required
 def actualizar_razon_social(razon_id):
     nombre = request.form.get('nombre', '').strip()
@@ -84,7 +90,7 @@ def actualizar_razon_social(razon_id):
     activa = request.form.get('activa') == '1'
     if not nombre or (ruc and not re.fullmatch(r'\d{11}', ruc)):
         flash('Revisa el nombre y el RUC de 11 dígitos.', 'danger')
-        return redirect(url_for('administrar_razones_sociales'))
+        return redirect(url_for('admin.administrar_razones_sociales'))
 
     conn = crear_conexion()
     try:
@@ -102,16 +108,16 @@ def actualizar_razon_social(razon_id):
         flash('Ya existe otra razón social con ese nombre.', 'danger')
     finally:
         conn.close()
-    return redirect(url_for('administrar_razones_sociales'))
+    return redirect(url_for('admin.administrar_razones_sociales'))
 
 
-@app.route('/admin/usuarios/<int:usuario_id>/rol', methods=['POST'])
+@bp.route('/admin/usuarios/<int:usuario_id>/rol', methods=['POST'])
 @admin_required
 def cambiar_rol_usuario(usuario_id):
     rol = request.form.get('rol', '')
     if rol not in ROLES:
         flash('El rol seleccionado no es válido.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     conn = crear_conexion()
     usuario = conn.execute(
@@ -120,12 +126,12 @@ def cambiar_rol_usuario(usuario_id):
     if not usuario:
         conn.close()
         flash('No se encontró esa cuenta.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     if usuario_id == int(flask_login.current_user.id) and rol != 'admin':
         conn.close()
         flash('No puedes quitarte tu propio rol de administrador.', 'warning')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     if usuario['rol'] == 'admin' and usuario['activo'] and rol != 'admin':
         activos = conn.execute(
@@ -134,16 +140,16 @@ def cambiar_rol_usuario(usuario_id):
         if activos <= 1:
             conn.close()
             flash('Debe quedar al menos un administrador activo.', 'warning')
-            return redirect(url_for('administrar_usuarios'))
+            return redirect(url_for('admin.administrar_usuarios'))
 
     conn.execute('UPDATE usuarios SET rol=? WHERE id=?', (rol, usuario_id))
     conn.commit()
     conn.close()
     flash('Rol actualizado.', 'success')
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))
 
 
-@app.route('/admin/usuarios/crear', methods=['POST'])
+@bp.route('/admin/usuarios/crear', methods=['POST'])
 @admin_required
 def crear_usuario_trabajador():
     nombre = request.form.get('nombre', '').strip()
@@ -152,13 +158,13 @@ def crear_usuario_trabajador():
     rol = 'usuario'
     if not nombre or not re.fullmatch(r'\d{8}', dni):
         flash('Ingresa el nombre y un DNI válido de 8 dígitos.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
     if not celular_valido(celular):
         flash('Ingresa un número de celular válido (mínimo 7 dígitos).', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
     if rol not in ROLES:
         flash('El rol seleccionado no es válido.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     password_temporal = secrets.token_urlsafe(12)
     conn = crear_conexion()
@@ -174,7 +180,7 @@ def crear_usuario_trabajador():
     except sqlite3.IntegrityError:
         conn.rollback()
         flash('Ya existe una cuenta con ese DNI.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
     finally:
         conn.close()
 
@@ -183,16 +189,16 @@ def crear_usuario_trabajador():
         'Entrégala en privado; deberá cambiarla al ingresar.',
         'warning',
     )
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))
 
 
-@app.route('/admin/usuarios/<int:usuario_id>/celular', methods=['POST'])
+@bp.route('/admin/usuarios/<int:usuario_id>/celular', methods=['POST'])
 @admin_required
 def actualizar_celular_usuario(usuario_id):
     celular = request.form.get('celular', '').strip()
     if not celular_valido(celular):
         flash('Ingresa un número de celular válido (mínimo 7 dígitos).', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     conn = crear_conexion()
     try:
@@ -207,10 +213,10 @@ def actualizar_celular_usuario(usuario_id):
             flash('Número de celular actualizado.', 'success')
     finally:
         conn.close()
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))
 
 
-@app.route('/admin/usuarios/<int:usuario_id>/estado', methods=['POST'])
+@bp.route('/admin/usuarios/<int:usuario_id>/estado', methods=['POST'])
 @admin_required
 def cambiar_estado_usuario(usuario_id):
     activo = request.form.get('activo') == '1'
@@ -221,12 +227,12 @@ def cambiar_estado_usuario(usuario_id):
     if not usuario:
         conn.close()
         flash('No se encontró esa cuenta.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     if usuario_id == int(flask_login.current_user.id) and not activo:
         conn.close()
         flash('No puedes desactivar tu propia cuenta.', 'warning')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     if usuario['rol'] == 'admin' and usuario['activo'] and not activo:
         activos = conn.execute(
@@ -235,21 +241,21 @@ def cambiar_estado_usuario(usuario_id):
         if activos <= 1:
             conn.close()
             flash('Debe quedar al menos un administrador activo.', 'warning')
-            return redirect(url_for('administrar_usuarios'))
+            return redirect(url_for('admin.administrar_usuarios'))
 
     conn.execute('UPDATE usuarios SET activo=? WHERE id=?', (int(activo), usuario_id))
     conn.commit()
     conn.close()
     flash('Cuenta activada.' if activo else 'Cuenta desactivada.', 'success')
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))
 
 
-@app.route('/admin/usuarios/<int:usuario_id>/eliminar', methods=['POST'])
+@bp.route('/admin/usuarios/<int:usuario_id>/eliminar', methods=['POST'])
 @admin_required
 def eliminar_usuario(usuario_id):
     if usuario_id == int(flask_login.current_user.id):
         flash('No puedes eliminar tu propia cuenta.', 'warning')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     conn = crear_conexion()
     usuario = conn.execute(
@@ -258,7 +264,7 @@ def eliminar_usuario(usuario_id):
     if not usuario:
         conn.close()
         flash('No se encontró esa cuenta.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     if usuario['rol'] == 'admin' and usuario['activo']:
         administradores_activos = conn.execute(
@@ -267,7 +273,7 @@ def eliminar_usuario(usuario_id):
         if administradores_activos <= 1:
             conn.close()
             flash('No puedes eliminar al último administrador activo.', 'warning')
-            return redirect(url_for('administrar_usuarios'))
+            return redirect(url_for('admin.administrar_usuarios'))
 
     cotizaciones = conn.execute(
         'SELECT COUNT(*) FROM cotizaciones WHERE usuario_id=?', (usuario_id,)
@@ -283,7 +289,7 @@ def eliminar_usuario(usuario_id):
             'Desactiva la cuenta para conservar el historial.',
             'warning',
         )
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     try:
         conn.execute('DELETE FROM usuarios WHERE id=?', (usuario_id,))
@@ -295,10 +301,10 @@ def eliminar_usuario(usuario_id):
         flash(f"Se eliminó la cuenta de {usuario['nombre']}.", 'success')
     finally:
         conn.close()
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))
 
 
-@app.route('/admin/usuarios/<int:usuario_id>/restablecer-password', methods=['POST'])
+@bp.route('/admin/usuarios/<int:usuario_id>/restablecer-password', methods=['POST'])
 @admin_required
 def restablecer_password_usuario(usuario_id):
     conn = crear_conexion()
@@ -308,7 +314,7 @@ def restablecer_password_usuario(usuario_id):
     if not usuario:
         conn.close()
         flash('No se encontró esa cuenta.', 'danger')
-        return redirect(url_for('administrar_usuarios'))
+        return redirect(url_for('admin.administrar_usuarios'))
 
     password_temporal = secrets.token_urlsafe(12)
     conn.execute(
@@ -323,4 +329,4 @@ def restablecer_password_usuario(usuario_id):
         'Cópiala ahora; dejará de mostrarse al salir de esta página.',
         'warning',
     )
-    return redirect(url_for('administrar_usuarios'))
+    return redirect(url_for('admin.administrar_usuarios'))

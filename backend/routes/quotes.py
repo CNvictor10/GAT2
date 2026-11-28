@@ -1,14 +1,29 @@
 """Rutas de quotes."""
 
-# Registramos estas vistas en la instancia Flask existente para conservar las URL.
-from backend.app import *  # noqa: F401,F403
-from backend.routes.auth import role_required, admin_required
-from xml.sax.saxutils import escape as xml_escape
-from reportlab.lib.enums import TA_CENTER
-from reportlab.pdfbase import pdfmetrics
-from werkzeug.utils import secure_filename
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
+import datetime
+import flask_login
+import io
+import json
+import os
+import sqlite3
 
-@app.route('/cotizaciones')
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.pdfbase import pdfmetrics
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from werkzeug.utils import secure_filename
+from xml.sax.saxutils import escape as xml_escape
+
+from database import crear_conexion, registrar_pago_cotizacion
+from database.inventory import obtener_inventario_desde_bd
+from backend.routes.auth import role_required, admin_required
+
+bp = Blueprint('quotes', __name__)
+
+@bp.route('/cotizaciones')
 @role_required('ventas')
 def listar_cotizaciones():
     conn = crear_conexion()
@@ -37,7 +52,7 @@ def listar_cotizaciones():
     
     return render_template('cotizaciones/listar.html', cotizaciones=lista, search_query=search)
 
-@app.route('/cotizaciones/buscar_cliente')
+@bp.route('/cotizaciones/buscar_cliente')
 @role_required('ventas')
 def buscar_cliente_cotizacion():
     tipo = request.args.get('tipo', '').strip().lower()
@@ -111,20 +126,20 @@ def buscar_cliente_cotizacion():
         conn.close()
 
 
-@app.route('/aprobar_cotizacion/<int:cotizacion_id>', methods=['POST'])
+@bp.route('/aprobar_cotizacion/<int:cotizacion_id>', methods=['POST'])
 @role_required('ventas', 'caja', 'usuario')
 def route_aprobar_cotizacion(cotizacion_id):
     pago = request.form.get('tipo_pago', 'Efectivo')
     monto = request.form.get('monto', type=float)
     if monto is None:
         flash('Ingresa el importe recibido para registrar el pago.', 'danger')
-        return redirect(url_for('listar_pagos'))
+        return redirect(url_for('quotes.listar_pagos'))
     res = registrar_pago_cotizacion(cotizacion_id, monto, pago)
     flash(res['message'], 'success' if res['success'] else 'danger')
-    return redirect(url_for('listar_pagos'))
+    return redirect(url_for('quotes.listar_pagos'))
 
 
-@app.route('/pagos')
+@bp.route('/pagos')
 @role_required('ventas', 'caja', 'usuario')
 def listar_pagos():
     conn = crear_conexion()
@@ -141,7 +156,7 @@ def listar_pagos():
         LEFT JOIN movimientos_caja mc ON mc.cotizacion_id=c.id
         WHERE c.estado IN ('Pendiente', 'Parcial')
         GROUP BY c.id
-        ORDER BY c.fecha ASC, c.id ASC
+        ORDER BY c.fecha DESC, c.id DESC
     ''').fetchall()
 
     pagos_dia_rows = conn.execute('''
@@ -209,7 +224,7 @@ def listar_pagos():
     )
 
 
-@app.route('/pagos/reporte-pdf')
+@bp.route('/pagos/reporte-pdf')
 @role_required('ventas', 'caja', 'usuario')
 def imprimir_reporte_pagos_dia():
     fecha_param = request.args.get('fecha', '').strip()
@@ -311,8 +326,8 @@ def imprimir_reporte_pagos_dia():
         prefijos_estaticos = ('/static/', 'static/')
         for prefijo in prefijos_estaticos:
             if uri.startswith(prefijo):
-                ruta = os.path.realpath(os.path.join(app.static_folder, uri[len(prefijo):]))
-                raiz_estatica = os.path.realpath(app.static_folder)
+                ruta = os.path.realpath(os.path.join(current_app.static_folder, uri[len(prefijo):]))
+                raiz_estatica = os.path.realpath(current_app.static_folder)
                 if os.path.commonpath([raiz_estatica, ruta]) == raiz_estatica:
                     return ruta
                 break
@@ -328,7 +343,7 @@ def imprimir_reporte_pagos_dia():
         download_name=f'Reporte_Pagos_{fecha_filtro}.pdf'
     )
 
-@app.route('/cotizaciones/nueva', methods=['GET', 'POST'])
+@bp.route('/cotizaciones/nueva', methods=['GET', 'POST'])
 @role_required('ventas')
 def nueva_cotizacion():
     def mostrar_formulario(datos=None, productos_iniciales=None):
@@ -437,6 +452,11 @@ def nueva_cotizacion():
 
             conn.execute('BEGIN IMMEDIATE')
             periodo_folio = fecha[:7].replace('-', '')
+            if getattr(conn, 'is_postgresql', False):
+                conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(?))",
+                    (f'gat:cotizacion_folio:{periodo_folio}',),
+                )
             ultimo_folio = cursor.execute(
                 "SELECT COALESCE(MAX(CAST(substr(numero_cotizacion, 8) AS INTEGER)), 0) "
                 "FROM cotizaciones WHERE numero_cotizacion LIKE ?",
@@ -448,11 +468,11 @@ def nueva_cotizacion():
                               fecha, total, estado, usuario_id, tipo_pago, razon_social_id,
                               razon_social_nombre, razon_social_ruc, razon_social_telefono,
                               razon_social_medios_pago, numero_cotizacion
-                              ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
                            (cliente, celular, direccion, None, ruc, fecha, total, estado,
                             flask_login.current_user.id, pago, razon['id'], razon['nombre'],
                             razon['ruc'], razon['telefono'], razon['medios_pago'], numero_cotizacion))
-            cot_id = cursor.lastrowid
+            cot_id = cursor.fetchone()[0]
 
             costo_total = 0
             for it in items_listos:
@@ -471,7 +491,7 @@ def nueva_cotizacion():
 
             conn.commit()
             flash('Cotización creada correctamente', 'success')
-            return redirect(url_for('listar_cotizaciones'))
+            return redirect(url_for('quotes.listar_cotizaciones'))
             
         except Exception as e:
             conn.rollback()
@@ -481,7 +501,7 @@ def nueva_cotizacion():
             conn.close()
     return mostrar_formulario()
 
-@app.route('/cotizaciones/detalle/<int:id>')
+@bp.route('/cotizaciones/detalle/<int:id>')
 @role_required('ventas')
 def detalle_cotizacion(id):
     conn = crear_conexion()
@@ -499,7 +519,7 @@ def detalle_cotizacion(id):
     if not row:
         conn.close()
         flash('No encontrada', 'danger')
-        return redirect(url_for('listar_cotizaciones'))
+        return redirect(url_for('quotes.listar_cotizaciones'))
 
     # Desde la lista, "Ver" abre directamente todos los campos editables de
     # cotizaciones sin pago. Después de guardar se muestra la ficha actualizada.
@@ -551,7 +571,7 @@ def detalle_cotizacion(id):
         puede_editar=cot[7] in ('Pendiente', 'Rechazado', 'Rechazada'),
     )
 
-@app.route('/cotizaciones/editar/<int:id>', methods=['GET', 'POST'])
+@bp.route('/cotizaciones/editar/<int:id>', methods=['GET', 'POST'])
 @role_required('ventas')
 def editar_cotizacion(id):
     conn = crear_conexion()
@@ -562,13 +582,13 @@ def editar_cotizacion(id):
     row_ant = cursor.fetchone()
     if not row_ant:
         conn.close()
-        return redirect(url_for('listar_cotizaciones'))
+        return redirect(url_for('quotes.listar_cotizaciones'))
 
     estado_anterior = row_ant['estado']
     if estado_anterior in ('Aprobada', 'Pagada', 'Parcial'):
         conn.close()
         flash('Las cotizaciones pagadas ya no se pueden editar.', 'warning')
-        return redirect(url_for('listar_cotizaciones'))
+        return redirect(url_for('quotes.listar_cotizaciones'))
 
     if request.method == 'POST':
         try:
@@ -638,16 +658,16 @@ def editar_cotizacion(id):
             conn.commit()
             flash('Cotización actualizada correctamente.', 'success')
             if request.form.get('accion') == 'guardar_pdf':
-                return redirect(url_for('exportar_cotizacion_pdf', id=id))
-            return redirect(url_for('detalle_cotizacion', id=id, guardado=1))
+                return redirect(url_for('quotes.exportar_cotizacion_pdf', id=id))
+            return redirect(url_for('quotes.detalle_cotizacion', id=id, guardado=1))
             
         except Exception as e:
             conn.rollback()
             flash(f'Error: {e}', 'danger')
             if request.form.get('origen_detalle'):
                 # Indica al detalle que debe recuperar el borrador guardado en el navegador.
-                return redirect(url_for('detalle_cotizacion', id=id, guardado='error'))
-            return redirect(url_for('editar_cotizacion', id=id))
+                return redirect(url_for('quotes.detalle_cotizacion', id=id, guardado='error'))
+            return redirect(url_for('quotes.editar_cotizacion', id=id))
         finally:
             conn.close()
 
@@ -690,7 +710,7 @@ def editar_cotizacion(id):
                          productos_inventario=productos_inventario,
                          razones_sociales=razones)
 
-@app.route('/cotizaciones/eliminar/<int:id>', methods=['POST'])
+@bp.route('/cotizaciones/eliminar/<int:id>', methods=['POST'])
 @admin_required
 def eliminar_cotizacion(id):
     conn = crear_conexion()
@@ -715,18 +735,18 @@ def eliminar_cotizacion(id):
         flash(f'Error: {e}', 'danger')
     finally:
         conn.close()
-    return redirect(url_for('listar_cotizaciones'))
+    return redirect(url_for('quotes.listar_cotizaciones'))
 
-@app.route('/cotizaciones/rechazar/<int:id>', methods=['POST'])
+@bp.route('/cotizaciones/rechazar/<int:id>', methods=['POST'])
 @role_required('ventas', 'caja', 'usuario')
 def rechazar_cotizacion(id):
     observacion = request.form.get('observacion_rechazo', '').strip()
     if not observacion:
         flash('Escribe una observacion para registrar el rechazo.', 'danger')
-        return redirect(url_for('listar_pagos'))
+        return redirect(url_for('quotes.listar_pagos'))
     if len(observacion) > 1000:
         flash('La observacion no puede superar 1000 caracteres.', 'danger')
-        return redirect(url_for('listar_pagos'))
+        return redirect(url_for('quotes.listar_pagos'))
 
     conn = crear_conexion()
     try:
@@ -743,7 +763,7 @@ def rechazar_cotizacion(id):
         if not cotizacion or cotizacion['estado'] != 'Pendiente' or (abonos or 0) > 0:
             conn.rollback()
             flash('Solo se pueden rechazar cotizaciones pendientes y sin abonos.', 'warning')
-            return redirect(url_for('listar_pagos'))
+            return redirect(url_for('quotes.listar_pagos'))
 
         cursor.execute(
             "UPDATE cotizaciones SET estado='Rechazado', observacion_rechazo=? WHERE id=?",
@@ -756,9 +776,9 @@ def rechazar_cotizacion(id):
         flash(f'Error: {e}', 'danger')
     finally:
         conn.close()
-    return redirect(url_for('listar_pagos'))
+    return redirect(url_for('quotes.listar_pagos'))
 
-@app.route('/cotizaciones/exportar_pdf/<int:id>')
+@bp.route('/cotizaciones/exportar_pdf/<int:id>')
 @role_required('ventas')
 def exportar_cotizacion_pdf(id):
     conn = crear_conexion()
@@ -776,7 +796,7 @@ def exportar_cotizacion_pdf(id):
     if not cot_data:
         conn.close()
         flash('Cotización no encontrada', 'danger')
-        return redirect(url_for('listar_cotizaciones'))
+        return redirect(url_for('quotes.listar_cotizaciones'))
 
     cotizacion = {
         'id': cot_data[0],
@@ -845,7 +865,7 @@ def exportar_cotizacion_pdf(id):
                                   leading=19, alignment=TA_CENTER, spaceBefore=0, spaceAfter=2,
                                   textColor=color_empresa))
 
-        logo_path = os.path.join(app.static_folder, 'images', 'logo2.png')
+        logo_path = os.path.join(current_app.static_folder, 'images', 'logo2.png')
         logo = Image(logo_path, width=150, height=65) if os.path.exists(logo_path) else Spacer(1, 1)
 
         def etiqueta_pdf(texto):
@@ -990,7 +1010,7 @@ def exportar_cotizacion_pdf(id):
         )
     except Exception as e:
         flash(f'Error al generar PDF: {e}', 'danger')
-        return redirect(url_for('listar_cotizaciones'))
+        return redirect(url_for('quotes.listar_cotizaciones'))
 
 # =============================================================================
 # RUTAS: CIERRE DE CAJA

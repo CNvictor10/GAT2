@@ -27,7 +27,7 @@
         <span class="rounded-3 d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:rgba(255,255,255,.14)"><i class="fas fa-box-open fs-4"></i></span>
         <div><h1 class="h4 fw-bold mb-1">Registrar producto</h1><p class="mb-0 small text-white-50">Completa los datos para agregarlo al inventario.</p></div>
     </div>
-    <form class="product-editor__card" method="POST" enctype="multipart/form-data" action="{{ url_for('agregar_inventario') }}">
+    <form class="product-editor__card" method="POST" enctype="multipart/form-data" action="{{ url_for('inventory.agregar_inventario') }}">
         <section class="product-editor__section">
             <h3><i class="fas fa-tag text-primary me-2"></i>Identificación</h3>
             <div class="row g-3">
@@ -52,7 +52,7 @@
             <div class="product-editor__hint mt-2">Estos precios pueden aparecer en la cotización y su PDF. El costo de compra es interno y no se muestra aquí.</div>
         </section>
         <div class="product-editor__footer d-flex justify-content-end gap-2">
-            <a href="{{ url_for('listar_inventario') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-2"></i>Cancelar</a>
+            <a href="{{ url_for('inventory.listar_inventario') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-2"></i>Cancelar</a>
             <button type="submit" class="btn btn-primary"><i class="fas fa-check me-2"></i>Guardar producto</button>
         </div>
     </form>

@@ -9,7 +9,7 @@
             <h1 class="h3 mb-1">Razones sociales</h1>
             <p class="text-muted mb-0">Configura los datos que se guardan en cada cotización y en su PDF.</p>
         </div>
-        <a href="{{ url_for('administrar_usuarios') }}" class="btn btn-outline-secondary">Administrar usuarios</a>
+        <a href="{{ url_for('admin.administrar_usuarios') }}" class="btn btn-outline-secondary">Administrar usuarios</a>
     </div>
 
     <div class="alert alert-info">Agrega aquí las dos empresas. El nombre legal y RUC quedarán registrados en la cotización; teléfono y medios de pago son opcionales.</div>
@@ -17,7 +17,7 @@
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <h2 class="h5">Agregar razón social</h2>
-            <form method="POST" action="{{ url_for('crear_razon_social') }}" class="row g-3">
+            <form method="POST" action="{{ url_for('admin.crear_razon_social') }}" class="row g-3">
                 <div class="col-lg-4">
                     <label class="form-label" for="empresa-nombre">Nombre legal</label>
                     <input class="form-control" id="empresa-nombre" name="nombre" maxlength="180" required>
@@ -43,7 +43,7 @@
 
     <div class="d-grid gap-3">
         {% for razon in razones %}
-        <form method="POST" action="{{ url_for('actualizar_razon_social', razon_id=razon['id']) }}" class="card border-0 shadow-sm">
+        <form method="POST" action="{{ url_for('admin.actualizar_razon_social', razon_id=razon['id']) }}" class="card border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h2 class="h6 mb-0">{{ razon['nombre'] }}</h2>

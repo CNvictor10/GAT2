@@ -53,7 +53,7 @@
     </div>
     <hr>
 
-    <form method="POST" action="{{ url_for('editar_cotizacion', id=cotizacion.id) }}" id="editarCotizacionForm" class="needs-validation" novalidate>
+    <form method="POST" action="{{ url_for('quotes.editar_cotizacion', id=cotizacion.id) }}" id="editarCotizacionForm" class="needs-validation" novalidate>
 
 
         {# --- SECCI?N: DATOS DEL CLIENTE --- #}
@@ -131,7 +131,7 @@
         <div class="mt-4 text-center mb-5 d-flex flex-column flex-sm-row justify-content-center gap-2">
             <button type="submit" name="accion" value="guardar" class="btn btn-success btn-lg px-4 shadow-sm"><i class="fa fa-save"></i> {{ t('btn_guardar') }}</button>
             <button type="submit" name="accion" value="guardar_pdf" class="btn btn-primary btn-lg px-4 shadow-sm"><i class="fas fa-print me-1"></i>Guardar e imprimir PDF</button>
-            <a href="{{ url_for('listar_cotizaciones') }}" class="btn btn-secondary btn-lg px-5 shadow-sm">{{ t('btn_cancelar') }}</a>
+            <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-secondary btn-lg px-5 shadow-sm">{{ t('btn_cancelar') }}</a>
         </div>
     </form>
 </div>

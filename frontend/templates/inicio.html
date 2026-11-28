@@ -261,7 +261,7 @@
             <h2 class="h6 fw-bold text-dark mb-1" id="importsDashboardTitle"><i class="fas fa-ship text-primary me-2"></i>Vista general de importaciones</h2>
             <p class="text-muted small mb-0">Resumen de operaciones y distribución por canal SUNAT.</p>
         </div>
-        <a href="{{ url_for('listar_importaciones') }}" class="view-all-link">Abrir control de importaciones <i class="fas fa-arrow-right ms-1"></i></a>
+        <a href="{{ url_for('importations.listar_importaciones') }}" class="view-all-link">Abrir control de importaciones <i class="fas fa-arrow-right ms-1"></i></a>
     </div>
     <div class="row g-3 align-items-stretch">
         <div class="col-12 col-xl-7">
@@ -337,7 +337,7 @@
     <div class="section-card">
         <div class="card-header-clean">
             <h2 class="h6 fw-bold m-0 text-dark"><i class="fas fa-folder-open text-primary me-2"></i>Cotizaciones Recientes</h2>
-            <a href="{{ url_for('listar_cotizaciones') }}" class="view-all-link m-0">Ver todas</a>
+            <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="view-all-link m-0">Ver todas</a>
         </div>
         <hr class="my-2 opacity-25">
         <div class="clean-list" id="cotizacionesRecientes">
@@ -353,7 +353,7 @@
     <div class="section-card">
         <div class="card-header-clean">
             <h2 class="h6 fw-bold m-0 text-dark"><i class="fas fa-triangle-exclamation text-danger me-2"></i>Alertas de Inventario</h2>
-            <a href="{{ url_for('listar_inventario') }}" class="view-all-link text-danger m-0">Ir a Almacén</a>
+            <a href="{{ url_for('inventory.listar_inventario') }}" class="view-all-link text-danger m-0">Ir a Almacén</a>
         </div>
         <hr class="my-2 opacity-25">
         <div class="clean-list" id="alertasStock">
@@ -626,6 +626,12 @@
             });
     }
 
+    function escapeHtml(value) {
+        const div = document.createElement('div');
+        div.textContent = value == null ? '' : String(value);
+        return div.innerHTML;
+    }
+
     function renderCotizacionesRecientes(cotizaciones) {
         const container = document.getElementById('cotizacionesRecientes');
         if (!cotizaciones || cotizaciones.length === 0) {
@@ -640,12 +646,12 @@
                 <div class="clean-item">
                     <div>
                         <span class="d-block fw-semibold text-dark small">COT-${String(c.id).padStart(4, '0')}</span>
-                        <small class="text-muted">${c.cliente || 'Cliente'}</small>
+                        <small class="text-muted">${escapeHtml(c.cliente || 'Cliente')}</small>
                     </div>
                     <div class="text-end">
-                        <span class="badge-status badge-${badgeClass}">${c.estado || 'Pendiente'}</span>
+                        <span class="badge-status badge-${badgeClass}">${escapeHtml(c.estado || 'Pendiente')}</span>
                         <span class="d-block fw-bold text-dark small mt-1">${formatCurrency(c.total || 0)}</span>
-                        <small class="text-muted" style="font-size: 0.6rem;">${formatDate(c.fecha)}</small>
+                        <small class="text-muted" style="font-size: 0.6rem;">${escapeHtml(formatDate(c.fecha))}</small>
                     </div>
                 </div>
             `;
@@ -665,7 +671,7 @@
             html += `
                 <div class="clean-item">
                     <div>
-                        <span class="d-block fw-semibold text-dark small">${p.nombre || 'Producto'}</span>
+                        <span class="d-block fw-semibold text-dark small">${escapeHtml(p.nombre || 'Producto')}</span>
                         <small class="text-muted">Mín: ${p.umbral || 0} unidades</small>
                     </div>
                     <div class="text-end d-flex align-items-center gap-3">
@@ -673,7 +679,7 @@
                             <span class="text-danger fw-bold small d-block">${p.cantidad || 0} unids</span>
                             <small class="text-muted">Disponible</small>
                         </div>
-                        <button class="btn-reorder" onclick="window.location.href='{{ url_for('listar_inventario') }}'">Pedir</button>
+                        <button class="btn-reorder" onclick="window.location.href='{{ url_for('inventory.listar_inventario') }}'">Pedir</button>
                     </div>
                 </div>
             `;

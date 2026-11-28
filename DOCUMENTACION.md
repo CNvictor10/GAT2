@@ -3,7 +3,7 @@
 > **Versión del Sistema:** 2.0  
 > **Fecha de Documentación:** Octubre 2026  
 > **Entorno:** Aplicación Web Local / Intranet  
-> **Tecnologías Principales:** Python 3.13, Flask 3.1, SQLite3, Jinja2, Bootstrap 5.3, ReportLab, pandas, openpyxl, Chart.js  
+> **Tecnologías Principales:** Python 3.13, Flask 3.1, SQLite3/PostgreSQL, Jinja2, Bootstrap 5.3, ReportLab, pandas, openpyxl, Chart.js
 
 ---
 
@@ -20,7 +20,7 @@
 
 ## 2. Arquitectura de Software
 
-La aplicación sigue una arquitectura modular desacoplada basada en el microframework Flask, SQLite como motor de persistencia relacional con verificación de integridad referencial, y vistas generadas por Jinja2 en el servidor.
+La aplicación sigue una arquitectura modular desacoplada basada en el microframework Flask, con SQLite como opción local predeterminada y PostgreSQL como motor alternativo. Ambos almacenan los datos en un modelo relacional con claves foráneas; las vistas se generan con Jinja2 en el servidor.
 
 ```
                     ┌────────────────────────────────────────┐
@@ -43,7 +43,7 @@ La aplicación sigue una arquitectura modular desacoplada basada en el microfram
                                         ▼
                     ┌────────────────────────────────────────┐
                     │       Base de Datos Relacional         │
-                    │         SQLite (donglai.db)            │
+                    │    SQLite o PostgreSQL (GAT)           │
                     └────────────────────────────────────────┘
 ```
 
@@ -53,16 +53,16 @@ La aplicación sigue una arquitectura modular desacoplada basada en el microfram
 * `backend/excel_handler.py`: Lectura y sincronización del catálogo Excel (`PRODUCTOS.xlsx`).
 * `backend/lenguajes.py`: Diccionario de traducción trilingüe (español, inglés y chino tradicional).
 * `backend/crear_admin.py`: Utilidad CLI para crear o restablecer la cuenta administradora.
-* `database/`: Acceso a SQLite, esquema y base activa `donglai.db`.
+* `database/`: Acceso a SQLite/PostgreSQL, esquema, migración y base SQLite local `donglai.db`.
 * `frontend/templates/`: Plantillas Jinja2 organizadas por dominio.
 * `frontend/static/`: Estilos, logotipos e imágenes de productos subidas.
 * Los lanzadores `app.py`, `database.py` y `crear_admin.py` de la raíz conservan los comandos anteriores.
 
 ---
 
-## 3. Modelo de Datos (Base de Datos SQLite)
+## 3. Modelo de Datos (Base de Datos Relacional)
 
-La base de datos activa reside en `database/donglai.db`. Todas las relaciones están protegidas mediante restricciones de clave externa.
+Por defecto, la base activa reside en `database/donglai.db`. Al configurar `GAT_DATABASE_URL`, la aplicación usa PostgreSQL en lugar de SQLite. Ambas opciones contienen el mismo esquema lógico; Excel es solo una fuente de importación/exportación, no la base principal.
 
 ### 3.1 Diagrama Entidad-Relación (ERD)
 
@@ -260,6 +260,7 @@ El archivo [`backend/app.py`](file:///C:/Users/HP/Desktop/GAT/GAT/backend/app.py
 |---|---|---|
 | `GAT_SECRET_KEY` | Llave secreta para el firmado criptográfico de cookies de sesión | Generada aleatoriamente al iniciar |
 | `GAT_DATABASE_PATH` | Ruta absoluta o relativa al archivo SQLite | `database/donglai.db` |
+| `GAT_DATABASE_URL` | URL de conexión PostgreSQL; al configurarse, tiene prioridad sobre SQLite | Sin configurar |
 | `GAT_EXCEL_PATH` | Ruta al archivo Excel del inventario maestro | `PRODUCTOS.xlsx` |
 | `GAT_HOST` | Interfaz de red de enlace (`0.0.0.0` para acceso en red local) | `0.0.0.0` |
 | `GAT_PORT` | Puerto TCP del servicio HTTP | `5000` |
@@ -286,7 +287,4 @@ python crear_admin.py
 Este script interactivo solicita el número de DNI y la nueva contraseña, promueve dicha cuenta a Administrador Principal y degrada accesos huérfanos para garantizar que no existan accesos no autorizados.
 
 ### 6.3 Políticas de Respaldo (Backup)
-Para respaldar completamente el estado del sistema, solo se requiere copiar dos archivos:
-1. **`database/donglai.db`:** Contiene toda la información transaccional, usuarios, clientes, cotizaciones, pagos y cierres de caja.
-2. **`PRODUCTOS.xlsx`:** Catálogo de productos.
-3. **Carpeta `frontend/static/uploads/products/`:** Fotografías asociadas a los productos.
+Para respaldar completamente el estado del sistema, respalda la base activa (archivo `database/donglai.db` si se usa SQLite o un `pg_dump` si se usa PostgreSQL), el catálogo `PRODUCTOS.xlsx` cuando se utilice para importar y la carpeta `frontend/static/uploads/products/` con las fotografías.

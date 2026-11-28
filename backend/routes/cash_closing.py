@@ -1,7 +1,15 @@
 ﻿"""Rutas de cash closing."""
 
-# Registramos estas vistas en la instancia Flask existente para conservar las URL.
-from backend.app import *  # noqa: F401,F403
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
+import datetime
+import flask_login
+import io
+import json
+import os
+import sqlite3
+# Blueprint registration is centralized in backend.routes.
+from database import crear_cierre_caja, crear_conexion, obtener_ventas_aprobadas_para_cierre
+
 from backend.routes.auth import role_required
 
 def obtener_cotizaciones_del_dia(conn, fecha_operativa):
@@ -54,7 +62,9 @@ def obtener_cotizaciones_del_dia(conn, fecha_operativa):
         cotizacion['productos'] = [dict(row) for row in cursor.fetchall()]
     return list(cotizaciones.values())
 
-@app.route('/cierre_caja', methods=['GET', 'POST'])
+bp = Blueprint('cash_closing', __name__)
+
+@bp.route('/cierre_caja', methods=['GET', 'POST'])
 @role_required('caja')
 def cierre_caja():
     hoy = datetime.date.today()
@@ -98,7 +108,7 @@ def cierre_caja():
     if request.method == 'POST':
         if cierre_ya_registrado:
             flash('Esta fecha ya tiene un cierre. No se registrÃ³ otro.', 'warning')
-            return redirect(url_for('cierre_caja', fecha=fecha_objetivo))
+            return redirect(url_for('cash_closing.cierre_caja', fecha=fecha_objetivo))
         try:
             res = crear_cierre_caja(
                 hoy_ini, hoy_fin, flask_login.current_user.id,
@@ -110,7 +120,7 @@ def cierre_caja():
             )
             if res['success']:
                 flash('Cierre Guardado', 'success')
-                return redirect(url_for('cierre_caja', fecha=fecha_objetivo))
+                return redirect(url_for('cash_closing.cierre_caja', fecha=fecha_objetivo))
             else:
                 flash(res['message'], 'danger')
         except Exception as e:
@@ -150,61 +160,85 @@ def cierre_caja():
                            cierre_pendiente=fecha_operativa < hoy,
                            cierre_ya_registrado=cierre_ya_registrado)
 
-@app.route('/cierre_caja/historial')
+@bp.route('/cierre_caja/historial')
 @role_required('caja')
 def historial_cierre_caja():
-    return redirect(url_for('cierre_caja'))
+    return redirect(url_for('cash_closing.cierre_caja'))
 
-@app.route('/cierre_caja/editar/<int:id>', methods=['GET', 'POST'])
+@bp.route('/cierre_caja/editar/<int:id>', methods=['GET', 'POST'])
 @role_required('caja')
 def editar_cierre_caja(id):
     conn = crear_conexion()
     conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, fecha_operativa FROM cierres_caja WHERE id=?",
+        (id,),
+    )
+    cierre_existente = cursor.fetchone()
+    if not cierre_existente:
+        conn.close()
+        flash('Cierre no encontrado.', 'danger')
+        return redirect(url_for('cash_closing.cierre_caja'))
+
+    fecha_objetivo = cierre_existente['fecha_operativa'] or str(cierre_existente['fecha'])[:10]
     if request.method == 'POST':
         try:
-            desglose = {
-                k.replace('desglose_', '').capitalize(): float(request.form[k]) 
-                for k in request.form 
-                if k.startswith('desglose_')
-            }
+            apertura = float(request.form.get('monto_apertura', 0))
+            ingresos_extra = float(request.form.get('ingresos_extra', 0))
+            egresos = float(request.form.get('egresos', 0))
+            efectivo_en_caja = float(request.form.get('efectivo_en_caja', 0))
+            observaciones = request.form.get('observaciones', '').strip()
+
+            inicio = f'{fecha_objetivo} 00:00:00'
+            fin = f'{fecha_objetivo} 23:59:59'
+            datos = obtener_ventas_aprobadas_para_cierre(inicio, fin)
+            efectivo_ventas = datos['desglose_pagos'].get('Efectivo', 0.0)
+            otros_medios_teoricos = datos['total_ventas'] - efectivo_ventas
+            efectivo_teorico = apertura + efectivo_ventas + ingresos_extra - egresos
+            diferencia = efectivo_en_caja - efectivo_teorico
+            diferencia_total = diferencia
+            ganancia = datos['total_ventas'] - datos['costo_total_cierre']
 
             conn.execute("""
                 UPDATE cierres_caja SET 
-                    fecha=?, total_ventas=?, efectivo_en_caja=?, diferencia=?, 
-                    observaciones=?, desglose_pagos=?, diferencia_total=?, 
-                    monto_apertura=?, ingresos_extra=?, egresos=?, 
-                    efectivo_teorico=?, otros_medios_teoricos=? 
+                    total_ventas=?, efectivo_en_caja=?, diferencia=?,
+                    observaciones=?, desglose_pagos=?, diferencia_total=?,
+                    monto_apertura=?, ingresos_extra=?, egresos=?,
+                    efectivo_teorico=?, otros_medios_teoricos=?,
+                    costo_total_cierre=?, ganancia_bruta=?
                 WHERE id=?
             """, (
-                request.form['fecha'], 
-                float(request.form['total_ventas']), 
-                float(request.form['efectivo_en_caja']),
-                float(request.form['diferencia_hidden']), 
-                request.form['observaciones'], 
-                json.dumps(desglose),
-                float(request.form['diferencia_total_hidden']), 
-                float(request.form['monto_apertura']),
-                float(request.form['ingresos_extra']), 
-                float(request.form['egresos']),
-                float(request.form['efectivo_teorico']), 
-                float(request.form['otros_medios_teoricos']), 
+                datos['total_ventas'],
+                efectivo_en_caja,
+                diferencia,
+                observaciones,
+                json.dumps(datos['desglose_pagos']),
+                diferencia_total,
+                apertura,
+                ingresos_extra,
+                egresos,
+                efectivo_teorico,
+                otros_medios_teoricos,
+                datos['costo_total_cierre'],
+                ganancia,
                 id
             ))
             conn.commit()
             flash('Cierre actualizado', 'success')
             conn.close()
-            return redirect(url_for('cierre_caja', fecha=fecha_objetivo))
+            return redirect(url_for('cash_closing.cierre_caja', fecha=fecha_objetivo))
         except Exception as e:
             flash(f'Error: {e}', 'danger')
             conn.close()
-            return redirect(url_for('editar_cierre_caja', id=id))
+            return redirect(url_for('cash_closing.editar_cierre_caja', id=id))
 
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM cierres_caja WHERE id=?", (id,))
     row = cursor.fetchone()
     conn.close()
     if not row: 
-        return redirect(url_for('cierre_caja'))
+        return redirect(url_for('cash_closing.cierre_caja'))
 
     cierre = dict(row)
     try:
@@ -226,7 +260,7 @@ def editar_cierre_caja(id):
 
     return render_template('cierre_caja/editar.html', cierre=cierre)
 
-@app.route('/eliminar_cierre_caja/<int:cierre_id>', methods=['POST'])
+@bp.route('/eliminar_cierre_caja/<int:cierre_id>', methods=['POST'])
 @role_required('caja')
 def eliminar_cierre_caja(cierre_id):
     try:
@@ -237,9 +271,9 @@ def eliminar_cierre_caja(cierre_id):
         flash('Cierre eliminado correctamente', 'success')
     except Exception as e:
         flash('Error al eliminar: ' + str(e), 'danger')
-    return redirect(url_for('cierre_caja'))
+    return redirect(url_for('cash_closing.cierre_caja'))
 
-@app.route('/cierre_caja/imprimir/<int:cierre_id>')
+@bp.route('/cierre_caja/imprimir/<int:cierre_id>')
 @role_required('caja')
 def imprimir_cierre_caja(cierre_id):
     conn = crear_conexion()
@@ -255,7 +289,7 @@ def imprimir_cierre_caja(cierre_id):
     conn.close()
     if not row: 
         flash('Cierre no encontrado', 'danger')
-        return redirect(url_for('cierre_caja'))
+        return redirect(url_for('cash_closing.cierre_caja'))
 
     cierre = dict(row)
     try:
@@ -279,8 +313,8 @@ def imprimir_cierre_caja(cierre_id):
         prefijos_estaticos = ('/static/', 'static/')
         for prefijo in prefijos_estaticos:
             if uri.startswith(prefijo):
-                ruta = os.path.realpath(os.path.join(app.static_folder, uri[len(prefijo):]))
-                raiz_estatica = os.path.realpath(app.static_folder)
+                ruta = os.path.realpath(os.path.join(current_app.static_folder, uri[len(prefijo):]))
+                raiz_estatica = os.path.realpath(current_app.static_folder)
                 if os.path.commonpath([raiz_estatica, ruta]) == raiz_estatica:
                     return ruta
                 break

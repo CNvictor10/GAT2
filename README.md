@@ -1,6 +1,6 @@
 # GAT
 
-Aplicación web local para gestionar inventario, cotizaciones y cierres de caja. Está construida con Flask, SQLite y plantillas Jinja; el inventario también puede importarse desde Excel.
+Aplicación web local para gestionar inventario, cotizaciones y cierres de caja. Está construida con Flask y plantillas Jinja. Los datos se guardan en una base relacional centralizada: SQLite por defecto, con opción de PostgreSQL. Excel solo se usa para importar o exportar productos.
 
 ## Ejecutar en Windows
 
@@ -26,6 +26,7 @@ La aplicación acepta estas variables de entorno; ninguna es obligatoria para el
 | --- | --- | --- |
 | `GAT_SECRET_KEY` | Firma segura de las sesiones | Clave aleatoria por ejecución |
 | `GAT_DATABASE_PATH` | Ruta del archivo SQLite | `database/donglai.db` |
+| `GAT_DATABASE_URL` | Conexión a PostgreSQL; si se configura, tiene prioridad sobre SQLite | Sin configurar (SQLite) |
 | `GAT_EXCEL_PATH` | Ruta del Excel de productos | `PRODUCTOS.xlsx` junto al código (o `PRODUCTS.xlsx`) |
 | `GAT_HOST` | Interfaz de red | `0.0.0.0` (permite acceso en la red local) |
 | `GAT_PORT` | Puerto HTTP | `5000` |
@@ -37,7 +38,7 @@ Respalda `database/donglai.db` y el Excel antes de moverlos o reemplazarlos. La 
 
 - `app.py`, `database.py` y `crear_admin.py`: lanzadores de compatibilidad para conservar los comandos existentes.
 - `backend/`: servidor Flask, rutas, autenticación, idiomas, importación de Excel y utilidades de administración.
-- `database/`: acceso al esquema SQLite y `donglai.db`, la base activa. Los archivos locales `.db` están excluidos de Git.
+- `database/`: esquema, acceso a SQLite/PostgreSQL y migrador; `donglai.db` sigue siendo el origen activo hasta completar la migración. Los archivos `.db` locales están excluidos de Git.
 - `frontend/templates/` y `frontend/static/`: páginas HTML, estilos, imágenes y archivos estáticos subidos.
 - `data/archive/`: bases originales preservadas antes de consolidar los datos. No se usan al ejecutar la aplicación.
 - `data/archive/donglai_dist_backup.db`: origen con el historial de cotizaciones y cierres.
@@ -46,15 +47,40 @@ Respalda `database/donglai.db` y el Excel antes de moverlos o reemplazarlos. La 
 - `app.spec`: configuración de PyInstaller para generar la aplicación de escritorio.
 - `backend/excel_handler.py`: lectura del catálogo Excel. `Cant/Caja` se guarda en `unidades_por_caja`; el stock se toma de `Stock Inicial`, `Stock`, `Existencias` o `Cantidad Inicial` si una de esas columnas existe. Si falta, conserva el stock actual y asigna cero a productos nuevos.
 - `backend/crear_admin.py`: configuración local y segura del administrador inicial; también permite recuperar el acceso del administrador desde la terminal del equipo.
+- `database/migrate_to_postgresql.py`: copia los datos SQLite a una base PostgreSQL vacía, conserva los IDs y valida los conteos y referencias sin modificar el origen.
 - Desde Inventario se puede descargar el listado visible como Excel para conteo físico; conserva la búsqueda y agrega columnas para conteo, diferencia y observaciones.
 - Las cotizaciones usan un folio correlativo mensual (`AAAAMM-XXXX`); la secuencia vuelve a `0001` al cambiar de mes. La lista y el detalle muestran ese folio, y permite buscarlo sin cambiar el ID interno.
 - El módulo **Control de importaciones**, disponible para el administrador, organiza los registros del Excel `oficial.xlsx`; permite consultar, filtrar, agregar y editar importaciones, y descargar el listado filtrado en Excel.
 - Las cotizaciones se abren como PDF en el navegador para imprimir; el archivo usa el nombre del cliente. El PDF muestra el vendedor junto al total, con datos y medios de pago legibles.
 - Al crear cuentas de trabajadores desde Administración se solicita también su número de celular.
 
-Las URL y los comandos actuales se conservan; los lanzadores de la raíz reenvían al código organizado por capas. La lógica SQL que aún está dentro de algunas vistas puede trasladarse gradualmente al módulo `database/`, sin cambiar el esquema de SQLite de golpe.
+Las URL y los comandos actuales se conservan; los lanzadores de la raíz reenvían al código organizado por capas. La app conserva el esquema relacional existente al cambiar de motor; la migración PostgreSQL no modifica ni elimina el archivo SQLite de origen.
 
 La base activa reúne el inventario y el historial encontrados en los archivos originales. Para trabajar, abre únicamente esta carpeta del proyecto en VS Code y usa su `.venv`; evita abrir la carpeta contenedora que está un nivel arriba.
+
+## Usar PostgreSQL local
+
+SQLite sigue siendo la opción predeterminada. Para usar PostgreSQL, instala PostgreSQL para Windows y crea una base vacía (por ejemplo, `gat`) y un usuario propio para la aplicación. No uses la cuenta de superusuario de PostgreSQL para ejecutar GAT.
+
+En VS Code se recomienda la extensión **PostgreSQL** de Microsoft; la carpeta `.vscode` la sugiere automáticamente. Conecta la extensión a tu instancia local para ejecutar consultas y revisar las tablas. La app y la extensión usan la misma base, pero el trabajo operativo habitual debe realizarse desde las pantallas de la app para respetar sus validaciones.
+
+Antes de iniciar la app con la nueva base, activa el entorno virtual y configura `GAT_DATABASE_URL` en la terminal de PowerShell sin guardar la contraseña en el repositorio. La URL tiene este formato:
+
+```text
+postgresql://USUARIO:CONTRASENA@localhost:5432/gat
+```
+
+Si la contraseña contiene caracteres especiales, codifícalos para URL. Mantén esa URL fuera del código, los archivos versionados y capturas que compartas.
+
+Luego ejecuta la migración:
+
+```powershell
+python -m database.migrate_to_postgresql
+```
+
+El comando crea/verifica el esquema PostgreSQL, exige que las tablas de destino estén vacías, copia los registros y conserva la base SQLite intacta. Si ya hay registros en PostgreSQL o falla la verificación, se detiene y revierte la copia. Haz una copia de seguridad antes de migrar; no arranques la app contra PostgreSQL antes de completar la migración, porque una base vacía puede importar productos desde Excel.
+
+Después de verificar los conteos, inicia la app con `python app.py` en la misma terminal que tiene configurada `GAT_DATABASE_URL`. Para volver a SQLite, cierra la app y elimina esa variable de entorno de la terminal.
 
 ## Administración de cuentas
 

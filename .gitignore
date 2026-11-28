@@ -11,6 +11,8 @@ dist/
 
 # Datos locales de la aplicación
 *.db
+data/local/
+data/staging/
 
 # Configuración local y secretos
 .env

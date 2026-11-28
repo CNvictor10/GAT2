@@ -193,7 +193,7 @@
         </div>
 
         <div class="quote-editor__actions d-flex justify-content-end align-items-center gap-2">
-            <a href="{{ url_for('listar_cotizaciones') }}" class="btn btn-outline-secondary px-4">
+            <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-outline-secondary px-4">
                 {{ t('btn_cancelar') }}
             </a>
             <button type="submit" class="btn btn-success fw-bold px-5 py-2" id="saveBtn">
@@ -386,13 +386,18 @@
         const createProductRow = (producto, inicial = {}) => {
             const row = document.createElement('tr');
             row.dataset.id = producto.id;
+            const escapeHtml = (value) => {
+                const element = document.createElement('span');
+                element.textContent = value == null ? '' : String(value);
+                return element.innerHTML;
+            };
             const cantidadInicial = Number(inicial.cantidad) > 0 ? Number(inicial.cantidad) : 1;
             const unidadInicial = inicial.unidad || 'und';
             const precioInicial = Number(inicial.precio) > 0 ? Number(inicial.precio) : producto.precio;
 
             row.innerHTML = `
                 <td class="text-center">${productsTableBody.children.length + 1}</td>
-                <td class="fw-bold text-primary">${producto.nombre}</td>
+                <td class="fw-bold text-primary">${escapeHtml(producto.nombre)}</td>
                 <td>
                     <select class="form-select form-select-sm unit-input" aria-label="Unidad del producto">
                         <option value="und" ${unidadInicial === 'und' ? 'selected' : ''}>und</option>
