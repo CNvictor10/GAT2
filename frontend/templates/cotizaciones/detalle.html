@@ -76,7 +76,19 @@
                         <dd class="col-sm-7">{{ cotizacion[9] or t('lbl_no_definido') }}</dd>
 
                         <dt class="col-sm-5">{{ t('cot_col_vendedor') }}:</dt>
-                        <dd class="col-sm-7">{{ cotizacion[8] }}</dd>
+                        <dd class="col-sm-7">
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <span class="quote-readonly">{{ cotizacion[18] or cotizacion[8] }}</span>
+                                {% if current_user.rol == 'admin' %}
+                                <button type="button" class="btn btn-sm btn-outline-primary quote-readonly" data-bs-toggle="modal" data-bs-target="#editarVendedorModal">
+                                    <i class="fas fa-user-edit me-1"></i>Editar vendedor
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% if current_user.rol == 'admin' and puede_editar %}
+                            <input class="form-control form-control-sm quote-edit-control d-none mt-1" name="vendedor_nombre" value="{{ cotizacion[18] or cotizacion[8] }}" list="vendedoresSugeridosDetalle" maxlength="120" required>
+                            {% endif %}
+                        </dd>
 
                         <dt class="col-sm-5 text-uppercase fw-bold mt-2">{{ t('cot_col_total') }}:</dt>
                         <dd class="col-sm-7 text-success fw-bold fs-4 mt-1">S/ {{ cotizacion[6]|dinero }}</dd>
@@ -168,13 +180,20 @@
                         <button type="button" id="btnEditarEnDetalle" class="btn btn-sm btn-warning text-dark fw-bold px-3 shadow-sm">
                             <i class="fas fa-edit me-1"></i>{{ t('btn_editar') }}
                         </button>
-                        <button type="submit" id="btnGuardarEnDetalle" class="btn btn-sm btn-success fw-bold px-3 shadow-sm">
+                        <button type="submit" id="btnGuardarEnDetalle" name="accion" value="guardar" class="btn btn-sm btn-success fw-bold px-3 shadow-sm">
                             <i class="fas fa-save me-1"></i>{{ t('btn_guardar') }}
                         </button>
+                        {% if current_user.rol == 'admin' %}
+                        <button type="submit" id="btnGuardarPdfEnDetalle" name="accion" value="guardar_pdf" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
+                            <i class="fas fa-print me-1"></i>Guardar e imprimir PDF
+                        </button>
                         {% endif %}
+                        {% endif %}
+                        {% if current_user.rol == 'admin' %}
                         <a href="{{ url_for('quotes.exportar_cotizacion_pdf', id=cotizacion[0]) }}" class="btn btn-sm btn-secondary fw-bold px-3 shadow-sm" target="_blank" rel="noopener">
                             <i class="fas fa-print"></i> Imprimir PDF
                         </a>
+                        {% endif %}
                         <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-sm btn-outline-primary fw-bold px-3 shadow-sm">
                             <i class="fas fa-arrow-left"></i> {{ t('btn_volver') }}
                         </a>
@@ -214,6 +233,38 @@
     </div>
     {% endif %}
     </form>
+    {% if current_user.rol == 'admin' %}
+    <datalist id="vendedoresSugeridosDetalle">
+        {% for vendedor in vendedores_sugeridos %}
+        <option value="{{ vendedor }}"></option>
+        {% endfor %}
+    </datalist>
+    <div class="modal fade" id="editarVendedorModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <form method="POST" action="{{ url_for('quotes.editar_cotizacion', id=cotizacion[0]) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-user-edit me-2 text-primary"></i>Editar vendedor de la cotización</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold" for="vendedorNombreModal">Nombre del vendedor</label>
+                    <input type="text" class="form-control" id="vendedorNombreModal" name="vendedor_nombre" value="{{ cotizacion[18] or cotizacion[8] }}" list="vendedoresSugeridosDetalle" maxlength="120" autocomplete="off" required>
+                    <div class="form-text">Puedes seleccionar un usuario registrado o escribir otro nombre.</div>
+                </div>
+                <div class="modal-footer flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" name="accion" value="actualizar_vendedor" class="btn btn-success fw-semibold">
+                        <i class="fas fa-save me-1"></i>Guardar
+                    </button>
+                    <button type="submit" name="accion" value="actualizar_vendedor_pdf" class="btn btn-primary fw-semibold">
+                        <i class="fas fa-print me-1"></i>Guardar e imprimir PDF
+                    </button>
+                </div>
+            </form>
+        </div></div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
 
@@ -411,7 +462,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 cliente_direccion: form.elements.namedItem('cliente_direccion').value,
                 cliente_ruc: form.elements.namedItem('cliente_ruc').value,
                 razon_social_id: razonSocial.value,
-                fecha: fechaCotizacion.value
+                fecha: fechaCotizacion.value,
+                vendedor_nombre: form.elements.namedItem('vendedor_nombre')?.value || ''
             }));
         } catch (error) {
             console.warn('No se pudo guardar una copia temporal del borrador.', error);
@@ -432,6 +484,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 form.elements.cliente_ruc.value = draft.cliente_ruc || '';
                 form.elements.razon_social_id.value = draft.razon_social_id || '';
                 form.elements.fecha.value = draft.fecha || '';
+                if (form.elements.namedItem('vendedor_nombre') && draft.vendedor_nombre) {
+                    form.elements.namedItem('vendedor_nombre').value = draft.vendedor_nombre;
+                }
                 editButton.click();
             }
         } catch (error) {

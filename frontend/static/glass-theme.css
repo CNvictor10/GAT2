@@ -1,0 +1,363 @@
+/* Donglai glass dashboard: blue and violet glass surfaces over a soft gradient. */
+:root {
+    color-scheme: light;
+    --sidebar-bg: #293a83;
+    --sidebar-hover: #4359ad;
+    --primary-blue: #7188f0;
+    --primary-blue-dark: #535fc0;
+    --primary-light: #eef0ff;
+    --bg-main: #dbe5ff;
+    --border-color: rgba(255, 255, 255, .48);
+    --text-dark: #202744;
+    --text-muted: #596582;
+    --bs-primary: #535fc0;
+    --bs-primary-rgb: 83, 95, 192;
+    --bs-link-color: #535fc0;
+    --bs-link-hover-color: #414b9e;
+}
+
+html,
+body {
+    min-height: 100%;
+    color-scheme: light !important;
+}
+
+body {
+    position: relative;
+    color: var(--text-dark) !important;
+    background:
+        radial-gradient(ellipse at 10% 8%, rgba(111, 157, 255, .78), transparent 34%),
+        radial-gradient(ellipse at 90% 14%, rgba(192, 134, 224, .64), transparent 35%),
+        radial-gradient(ellipse at 78% 86%, rgba(116, 137, 238, .54), transparent 34%),
+        linear-gradient(135deg, #718edb 0%, #879bdc 43%, #b6a2d3 100%) !important;
+    background-attachment: fixed !important;
+}
+
+body::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    content: "";
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 20% 72%, rgba(255, 255, 255, .23), transparent 17%),
+        radial-gradient(circle at 84% 42%, rgba(255, 255, 255, .19), transparent 19%);
+}
+
+.dashboard-layout,
+.content-area,
+.main-content {
+    background: transparent !important;
+}
+
+.sidebar {
+    color: #fff;
+    background: linear-gradient(160deg, rgba(39, 57, 131, .91), rgba(78, 61, 145, .85)) !important;
+    border-right: 1px solid rgba(255, 255, 255, .32);
+    box-shadow: 8px 0 35px rgba(30, 41, 93, .18);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+}
+
+.brand-container,
+.sidebar-footer-banner {
+    border-color: rgba(255, 255, 255, .2) !important;
+    background: transparent !important;
+}
+
+.sidebar-link {
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: rgba(255, 255, 255, .86) !important;
+    transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.sidebar-link:hover {
+    transform: translateX(2px);
+    border-color: rgba(255, 255, 255, .18);
+    background: rgba(255, 255, 255, .13) !important;
+    color: #fff !important;
+}
+
+.sidebar-link.active {
+    border-color: rgba(255, 255, 255, .48);
+    background: rgba(255, 255, 255, .22) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 5px 18px rgba(30, 41, 93, .18);
+    color: #fff !important;
+}
+
+.content-area > .navbar {
+    position: relative;
+    z-index: 2;
+    border-bottom: 1px solid rgba(255, 255, 255, .42) !important;
+    background: rgba(255, 255, 255, .27) !important;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+}
+
+.content-area > .navbar .nav-link,
+.content-area > .navbar .navbar-brand,
+.content-area > .navbar .fa-bars {
+    color: #fff !important;
+}
+
+.main-content {
+    max-width: 1900px;
+    padding: clamp(18px, 2vw, 38px);
+}
+
+.main-content > .top-header h1,
+.main-content > .top-header .page-title {
+    color: #fff !important;
+    text-shadow: 0 2px 12px rgba(35, 46, 108, .22);
+}
+
+.main-content > .top-header p {
+    color: rgba(255, 255, 255, .9) !important;
+}
+
+.main-content .section-card,
+.main-content .chart-card,
+.main-content .top-products-card,
+.main-content .kpi-card,
+.login-container,
+.content-container {
+    border: 1px solid rgba(255, 255, 255, .58) !important;
+    border-radius: 18px !important;
+    background: rgba(255, 255, 255, .69) !important;
+    box-shadow: 0 12px 36px rgba(39, 54, 112, .14), inset 0 1px 0 rgba(255, 255, 255, .42) !important;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+}
+
+.main-content .kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 40px rgba(39, 54, 112, .2) !important;
+}
+
+.main-content .kpi-card h3,
+.main-content .kpi-card .kpi-info h3 {
+    color: #586482 !important;
+}
+
+.main-content .kpi-value,
+.main-content .card-header-clean h2,
+.main-content .section-card h2,
+.main-content .section-card h3 {
+    color: #202744;
+}
+
+.main-content .table-responsive {
+    overflow: auto;
+    border: 1px solid rgba(255, 255, 255, .58) !important;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .42) !important;
+    box-shadow: 0 8px 24px rgba(39, 54, 112, .09);
+}
+
+/* The inventory and quotes screens have their own table shells. */
+.main-content .inventory-panel,
+.main-content .quotes-toolbar,
+.main-content .quotes-table-card {
+    border: 1px solid rgba(255, 255, 255, .58) !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, .62) !important;
+    box-shadow: 0 12px 36px rgba(39, 54, 112, .13), inset 0 1px 0 rgba(255, 255, 255, .4) !important;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+}
+
+.main-content .inventory-toolbar {
+    border-bottom-color: rgba(255, 255, 255, .48) !important;
+}
+
+.main-content .inventory-table-wrap,
+.main-content .quotes-table-wrap {
+    background: rgba(255, 255, 255, .28) !important;
+}
+
+.main-content .inventory-table,
+.main-content .quotes-table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #26304e;
+    --bs-table-border-color: rgba(90, 106, 154, .16);
+    color: #26304e !important;
+    background: transparent !important;
+}
+
+.main-content .inventory-table thead th,
+.main-content .quotes-table thead th {
+    background: rgba(99, 119, 203, .16) !important;
+    color: #3d4b78 !important;
+    border-bottom-color: rgba(90, 106, 154, .2) !important;
+}
+
+.main-content .inventory-table tbody td,
+.main-content .quotes-table tbody td {
+    background: rgba(255, 255, 255, .17);
+    border-bottom-color: rgba(90, 106, 154, .13) !important;
+}
+
+.main-content .inventory-table tbody tr:hover > *,
+.main-content .quotes-table tbody tr:hover > * {
+    background: rgba(255, 255, 255, .58) !important;
+}
+
+/* Payments tables use their own page cards, so give them the same glass surface. */
+.main-content .payments-card {
+    border: 1px solid rgba(255, 255, 255, .58) !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, .62) !important;
+    box-shadow: 0 12px 36px rgba(39, 54, 112, .13), inset 0 1px 0 rgba(255, 255, 255, .4) !important;
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+}
+
+.main-content .payments-card .table-responsive {
+    border-color: rgba(255, 255, 255, .62) !important;
+    background: rgba(255, 255, 255, .3) !important;
+}
+
+.main-content .payments-card .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #26304e;
+    --bs-table-border-color: rgba(90, 106, 154, .15);
+    color: #26304e !important;
+    background: transparent !important;
+}
+
+.main-content .payments-card .table thead th {
+    background: rgba(99, 119, 203, .16) !important;
+    color: #3d4b78 !important;
+}
+
+.main-content .payments-card .table tbody td {
+    background: rgba(255, 255, 255, .16);
+}
+
+.main-content .payments-card .table tbody tr:hover > * {
+    background: rgba(255, 255, 255, .58) !important;
+}
+
+.main-content .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #26304e;
+    --bs-table-border-color: rgba(90, 106, 154, .16);
+    color: #26304e !important;
+    background: transparent !important;
+}
+
+.main-content .table > :not(caption) > * > * {
+    background-color: transparent;
+    color: inherit;
+}
+
+.main-content .table thead th {
+    background: rgba(99, 119, 203, .12) !important;
+    color: #37436d !important;
+}
+
+.main-content .table tbody tr:hover > * {
+    background: rgba(255, 255, 255, .42) !important;
+}
+
+.main-content .form-control,
+.main-content .form-select,
+.main-content .input-group-text,
+.login-container .form-control {
+    border-color: rgba(103, 119, 167, .28) !important;
+    background-color: rgba(255, 255, 255, .76) !important;
+    color: #26304e !important;
+}
+
+.main-content .form-control:focus,
+.main-content .form-select:focus,
+.login-container .form-control:focus {
+    border-color: #7188f0 !important;
+    box-shadow: 0 0 0 .22rem rgba(113, 136, 240, .2) !important;
+}
+
+.modal-content,
+.dropdown-menu {
+    border: 1px solid rgba(255, 255, 255, .58) !important;
+    border-radius: 16px !important;
+    background: rgba(250, 251, 255, .94) !important;
+    box-shadow: 0 16px 42px rgba(35, 46, 108, .2) !important;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+.alert {
+    border: 1px solid rgba(255, 255, 255, .55) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 8px 24px rgba(39, 54, 112, .1) !important;
+}
+
+.btn-primary {
+    --bs-btn-bg: #535fc0;
+    --bs-btn-border-color: #535fc0;
+    --bs-btn-hover-bg: #444fa8;
+    --bs-btn-hover-border-color: #444fa8;
+    --bs-btn-active-bg: #3d4799;
+    --bs-btn-active-border-color: #3d4799;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #535fc0;
+    --bs-btn-border-color: #7188f0;
+    --bs-btn-hover-bg: #535fc0;
+    --bs-btn-hover-border-color: #535fc0;
+}
+
+@media (max-width: 992px) {
+    .sidebar {
+        position: fixed;
+        z-index: 1040;
+        height: 100dvh;
+    }
+
+    .main-content > .top-header {
+        align-items: flex-start;
+        gap: 14px;
+    }
+}
+
+@media (max-width: 576px) {
+    .main-content {
+        padding: 14px 12px 22px;
+    }
+
+    .main-content .section-card,
+    .main-content .chart-card,
+    .main-content .top-products-card,
+    .main-content .kpi-card {
+        border-radius: 14px !important;
+    }
+}
+
+/* Keep the glass theme consistent when Windows or the browser prefers dark mode. */
+@media (prefers-color-scheme: dark) {
+    .bg-white,
+    .bg-light,
+    .card,
+    .list-group-item,
+    .dropdown-menu,
+    .btn-light {
+        background-color: rgba(255, 255, 255, .82) !important;
+        color: #26304e !important;
+        border-color: rgba(103, 119, 167, .22) !important;
+    }
+
+    .text-dark,
+    .text-secondary,
+    .dropdown-item,
+    .form-label,
+    label {
+        color: #26304e !important;
+    }
+
+    .text-muted,
+    .text-body-secondary {
+        color: #596582 !important;
+    }
+}

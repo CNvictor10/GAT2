@@ -113,6 +113,21 @@
             <div class="form-text">Esta fecha aparecerá en el detalle y en el PDF de la cotización.</div>
         </div>
 
+        <div class="mb-4 col-md-6">
+            <label for="vendedor_nombre" class="form-label fw-bold">Vendedor *</label>
+            {% if current_user.rol == 'admin' %}
+            <input type="text" class="form-control" id="vendedor_nombre" name="vendedor_nombre" value="{{ datos_formulario.get('vendedor_nombre') or current_user.nombre }}" list="vendedoresSugeridosNueva" maxlength="120" autocomplete="off" required>
+            <datalist id="vendedoresSugeridosNueva">
+                {% for vendedor in vendedores_sugeridos %}
+                <option value="{{ vendedor }}"></option>
+                {% endfor %}
+            </datalist>
+            <div class="form-text">Puedes cambiar el nombre que aparecerá en esta cotización y su PDF.</div>
+            {% else %}
+            <div class="form-control-plaintext fw-semibold">{{ current_user.nombre }}</div>
+            {% endif %}
+        </div>
+
         <div class="section-title text-primary">
             <i class="fas fa-user-check me-2"></i>{{ t('sec_info_cliente') }}
         </div>

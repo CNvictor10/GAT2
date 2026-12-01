@@ -1,4 +1,4 @@
-﻿"""Rutas de cash closing."""
+"""Rutas de cash closing."""
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
 import datetime
@@ -18,7 +18,7 @@ def obtener_cotizaciones_del_dia(conn, fecha_operativa):
         SELECT mc.cotizacion_id, mc.fecha AS fecha_pago, mc.ingreso_total,
                mc.tipo_pago, c.numero_cotizacion, c.cliente_nombre,
                c.cliente_celular, c.total AS total_cotizacion, c.estado,
-               u.nombre AS creador
+               COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre) AS creador
         FROM movimientos_caja mc
         JOIN cotizaciones c ON c.id = mc.cotizacion_id
         LEFT JOIN usuarios u ON u.id = c.usuario_id
@@ -320,11 +320,183 @@ def imprimir_cierre_caja(cierre_id):
                 break
         return uri
 
-    pisa.CreatePDF(html, dest=pdf, encoding='UTF-8', link_callback=resolver_recurso)
+    resultado_pdf = pisa.CreatePDF(html, dest=pdf, encoding='UTF-8', link_callback=resolver_recurso)
+    if resultado_pdf.err or not pdf.getvalue():
+        current_app.logger.error(
+            'No se pudo generar el PDF del cierre %s (errores xhtml2pdf: %s)',
+            cierre_id,
+            resultado_pdf.err,
+        )
+        flash('No se pudo generar el PDF del cierre. Inténtalo nuevamente.', 'danger')
+        return redirect(url_for('cash_closing.cierre_caja'))
+
     pdf.seek(0)
     return send_file(
         pdf, 
         as_attachment=True, 
         download_name=f"Cierre_{cierre_id}.pdf", 
         mimetype='application/pdf'
+    )
+
+
+@bp.route('/cierre_caja/detalle/<int:cierre_id>/pdf')
+@role_required('caja')
+def exportar_detalle_cierre_pdf(cierre_id):
+    conn = crear_conexion()
+    cierre = conn.execute(
+        "SELECT id, fecha, fecha_operativa, total_ventas FROM cierres_caja WHERE id=?",
+        (cierre_id,),
+    ).fetchone()
+    if not cierre:
+        conn.close()
+        flash('Cierre no encontrado.', 'danger')
+        return redirect(url_for('cash_closing.cierre_caja'))
+
+    fecha_operativa = cierre['fecha_operativa'] or str(cierre['fecha'] or '')[:10]
+    try:
+        fecha_legible = datetime.datetime.strptime(fecha_operativa, '%Y-%m-%d').strftime('%d/%m/%Y')
+    except (TypeError, ValueError):
+        fecha_legible = fecha_operativa
+    cotizaciones = obtener_cotizaciones_del_dia(conn, fecha_operativa)
+    conn.close()
+
+    pdf = io.BytesIO()
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        from xml.sax.saxutils import escape as xml_escape
+
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle(
+            'CashClosingTitle', parent=styles['Title'], fontName='Helvetica-Bold',
+            fontSize=16, leading=20, textColor=colors.HexColor('#17365d'), alignment=0,
+        )
+        meta_style = ParagraphStyle(
+            'CashClosingMeta', parent=styles['Normal'], fontName='Helvetica',
+            fontSize=9, leading=12, textColor=colors.HexColor('#59636e'),
+        )
+        header_style = ParagraphStyle(
+            'CashClosingHeader', parent=styles['Normal'], fontName='Helvetica-Bold',
+            fontSize=8, leading=10, textColor=colors.white, alignment=TA_CENTER,
+        )
+        cell_style = ParagraphStyle(
+            'CashClosingCell', parent=styles['Normal'], fontName='Helvetica',
+            fontSize=7.5, leading=9,
+        )
+        right_style = ParagraphStyle('CashClosingRight', parent=cell_style, alignment=TA_RIGHT)
+        center_style = ParagraphStyle('CashClosingCenter', parent=cell_style, alignment=TA_CENTER)
+        total_label_style = ParagraphStyle(
+            'CashClosingTotalLabel', parent=styles['Normal'], fontName='Helvetica-Bold',
+            fontSize=11, leading=14, textColor=colors.white,
+        )
+        total_amount_style = ParagraphStyle(
+            'CashClosingTotalAmount', parent=styles['Normal'], fontName='Helvetica-Bold',
+            fontSize=11, leading=14, textColor=colors.white, alignment=TA_RIGHT,
+        )
+
+        def safe_text(value):
+            return xml_escape(str(value or '')).replace('\n', '<br/>')
+
+        def money(value):
+            return f'S/ {float(value or 0):,.2f}'
+
+        def payment_color(medio):
+            medio_normalizado = str(medio or '').casefold()
+            if 'yape' in medio_normalizado:
+                return '#7c3aed'
+            if 'efectivo' in medio_normalizado:
+                return '#2563eb'
+            if 'transfer' in medio_normalizado:
+                return '#16a34a'
+            return '#334155'
+
+        story = [
+            Paragraph(f'REPORTE DIARIO DE CIERRE DE CAJA #{cierre_id}', title_style),
+            Spacer(1, 4),
+            Paragraph(
+                f'Fecha: {safe_text(fecha_legible)} · {len(cotizaciones)} cotización(es) con cobros',
+                meta_style,
+            ),
+            Spacer(1, 12),
+        ]
+        headers = ['Cotización y cliente', 'Productos vendidos', 'Cobros del día', 'Total cotización', 'Cobrado ese día', 'Estado y vendedor']
+        rows = [[Paragraph(label, header_style) for label in headers]]
+        for cot in cotizaciones:
+            productos = '<br/>'.join(
+                f"{safe_text(p.get('nombre'))} x {safe_text(p.get('cantidad'))} — {money(p.get('subtotal'))}"
+                for p in cot.get('productos', [])
+            ) or 'Sin productos'
+            pagos = '<br/>'.join(
+                f"<font color='{payment_color(p.get('medio'))}'><b>{safe_text(p.get('medio') or 'No especificado')}</b></font>: "
+                f"{money(p.get('monto'))} ({safe_text(p.get('fecha'))})"
+                for p in cot.get('pagos_dia', [])
+            ) or 'Sin pagos'
+            cliente = (
+                f"<b>#{safe_text(cot.get('numero'))}</b><br/>{safe_text(cot.get('cliente'))}"
+                f"<br/><font color='#68737d'>{safe_text(cot.get('celular'))}</font>"
+            )
+            estado = (
+                f"Estado: {safe_text(cot.get('estado'))}<br/>"
+                f"Vendedor: {safe_text(cot.get('creador'))}"
+            )
+            rows.append([
+                Paragraph(cliente, cell_style), Paragraph(productos, cell_style),
+                Paragraph(pagos, cell_style), Paragraph(money(cot.get('total')), right_style),
+                Paragraph(money(cot.get('total_pagado_dia')), right_style),
+                Paragraph(estado, cell_style),
+            ])
+
+        if not cotizaciones:
+            rows.append([Paragraph('No hubo cotizaciones cobradas durante este día.', center_style)] + [''] * 5)
+
+        total_cobrado_dia = sum(float(cot.get('total_pagado_dia') or 0) for cot in cotizaciones)
+        table = Table(rows, colWidths=[105, 175, 175, 90, 90, 95], repeatRows=1, hAlign='LEFT')
+        table_commands = [
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17365d')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#cbd5e1')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#edf5fb')]),
+            ('LEFTPADDING', (0, 0), (-1, -1), 5),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ]
+        if not cotizaciones:
+            table_commands.append(('SPAN', (0, 1), (-1, 1)))
+        table.setStyle(TableStyle(table_commands))
+        total_table = Table(
+            [[
+                Paragraph('TOTAL DE VENTA DIARIA', total_label_style),
+                Paragraph(money(total_cobrado_dia), total_amount_style),
+            ]],
+            colWidths=[535, 195],
+            hAlign='LEFT',
+        )
+        total_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, 0), colors.HexColor('#17365d')),
+            ('BACKGROUND', (1, 0), (1, 0), colors.HexColor('#087e8b')),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 12),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        doc = SimpleDocTemplate(
+            pdf, pagesize=landscape(A4), rightMargin=24, leftMargin=24,
+            topMargin=24, bottomMargin=24, title=f'Detalle Cierre {cierre_id}',
+        )
+        doc.build(story + [table, Spacer(1, 12), total_table])
+    except Exception:
+        current_app.logger.exception('Error generando el PDF de detalle del cierre %s', cierre_id)
+        return current_app.response_class('No se pudo generar el PDF del detalle.', status=500, mimetype='text/plain')
+
+    pdf.seek(0)
+    return send_file(
+        pdf,
+        as_attachment=True,
+        download_name=f'Detalle_Cierre_{cierre_id}.pdf',
+        mimetype='application/pdf',
     )

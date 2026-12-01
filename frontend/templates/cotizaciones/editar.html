@@ -65,6 +65,19 @@
                         <label for="fecha" class="form-label">Fecha de emisión (*)</label>
                         <input type="date" class="form-control" id="fecha" name="fecha" value="{{ cotizacion['fecha'][:10] }}" required>
                     </div>
+                    <div class="col-md-6">
+                        <label for="vendedor_nombre" class="form-label">Vendedor (*)</label>
+                        {% if current_user.rol == 'admin' %}
+                        <input type="text" class="form-control" id="vendedor_nombre" name="vendedor_nombre" value="{{ cotizacion['vendedor_actual'] or cotizacion['vendedor_nombre'] or current_user.nombre }}" list="vendedoresSugeridosEditar" maxlength="120" autocomplete="off" required>
+                        <datalist id="vendedoresSugeridosEditar">
+                            {% for vendedor in vendedores_sugeridos %}
+                            <option value="{{ vendedor }}"></option>
+                            {% endfor %}
+                        </datalist>
+                        {% else %}
+                        <div class="form-control-plaintext fw-semibold">{{ cotizacion['vendedor_actual'] or cotizacion['vendedor_nombre'] or current_user.nombre }}</div>
+                        {% endif %}
+                    </div>
                     <div class="col-12">
                         <label for="razon_social_id" class="form-label">Razón social emisora (*)</label>
                         <select class="form-select" id="razon_social_id" name="razon_social_id" required>
@@ -130,7 +143,9 @@
         {# --- BOTONES DE ACCIÓN --- #}
         <div class="mt-4 text-center mb-5 d-flex flex-column flex-sm-row justify-content-center gap-2">
             <button type="submit" name="accion" value="guardar" class="btn btn-success btn-lg px-4 shadow-sm"><i class="fa fa-save"></i> {{ t('btn_guardar') }}</button>
+            {% if current_user.rol == 'admin' %}
             <button type="submit" name="accion" value="guardar_pdf" class="btn btn-primary btn-lg px-4 shadow-sm"><i class="fas fa-print me-1"></i>Guardar e imprimir PDF</button>
+            {% endif %}
             <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-secondary btn-lg px-5 shadow-sm">{{ t('btn_cancelar') }}</a>
         </div>
     </form>

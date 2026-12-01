@@ -1,6 +1,6 @@
 """Rutas de quotes."""
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 import datetime
 import flask_login
 import io
@@ -23,6 +23,14 @@ from backend.routes.auth import role_required, admin_required
 
 bp = Blueprint('quotes', __name__)
 
+
+def _vendedores_sugeridos(conn):
+    """Devuelve nombres únicos de usuarios activos para autocompletar vendedor."""
+    filas = conn.execute(
+        "SELECT DISTINCT TRIM(nombre) FROM usuarios WHERE activo=1 AND TRIM(nombre) <> '' ORDER BY TRIM(nombre) COLLATE NOCASE"
+    ).fetchall()
+    return [fila[0] for fila in filas if fila[0]]
+
 @bp.route('/cotizaciones')
 @role_required('ventas')
 def listar_cotizaciones():
@@ -30,7 +38,8 @@ def listar_cotizaciones():
     cursor = conn.cursor()
     search = request.args.get('search_query', '').strip()
 
-    sql = '''SELECT c.id, c.cliente_nombre, c.fecha, c.total, c.estado, u.nombre, c.tipo_pago,
+    sql = '''SELECT c.id, c.cliente_nombre, c.fecha, c.total, c.estado,
+                    COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre), c.tipo_pago,
                     COALESCE(c.razon_social_nombre, ''), COALESCE(c.numero_cotizacion, '')
              FROM cotizaciones c JOIN usuarios u ON c.usuario_id = u.id'''
     if search:
@@ -149,7 +158,8 @@ def listar_pagos():
     fecha_filtro = fecha_param if fecha_param else hoy_iso
 
     abiertas = conn.execute('''
-        SELECT c.id, c.cliente_nombre, c.fecha, c.total, c.estado, u.nombre,
+        SELECT c.id, c.cliente_nombre, c.fecha, c.total, c.estado,
+               COALESCE(c.vendedor_nombre, u.nombre),
                COALESCE(SUM(mc.ingreso_total), 0) AS abonado
         FROM cotizaciones c
         JOIN usuarios u ON u.id=c.usuario_id
@@ -163,7 +173,7 @@ def listar_pagos():
         SELECT mc.id, mc.fecha, mc.ingreso_total, mc.tipo_pago,
                c.id AS cotizacion_id, c.numero_cotizacion, c.cliente_nombre,
                c.cliente_celular, c.cliente_ruc, c.total AS total_cotizacion,
-               u.nombre AS vendedor
+               COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre) AS vendedor
         FROM movimientos_caja mc
         JOIN cotizaciones c ON c.id = mc.cotizacion_id
         LEFT JOIN usuarios u ON u.id = c.usuario_id
@@ -244,7 +254,8 @@ def imprimir_reporte_pagos_dia():
     pagos_dia_rows = conn.execute('''
         SELECT mc.id, mc.fecha, mc.ingreso_total, mc.tipo_pago,
                c.id AS cotizacion_id, c.numero_cotizacion, c.cliente_nombre,
-               c.cliente_celular, c.cliente_ruc, u.nombre AS vendedor,
+               c.cliente_celular, c.cliente_ruc,
+               COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre) AS vendedor,
                COALESCE(c.razon_social_nombre, '') AS razon_social_nombre,
                COALESCE(c.razon_social_ruc, '') AS razon_social_ruc,
                COALESCE(c.razon_social_telefono, '') AS razon_social_telefono
@@ -367,12 +378,14 @@ def nueva_cotizacion():
                ORDER BY TRIM(cliente_celular)'''
         ).fetchall()
         telefonos_guardados = [fila[0] for fila in telefonos_query if fila[0]]
+        vendedores_sugeridos = _vendedores_sugeridos(conn_formulario)
         conn_formulario.close()
         return render_template(
             'cotizaciones/nueva.html', productos_inventario=productos_inventario,
             razones_sociales=razones,
             clientes_guardados=clientes_guardados,
             telefonos_guardados=telefonos_guardados,
+            vendedores_sugeridos=vendedores_sugeridos,
             datos_formulario=datos or {},
             productos_iniciales=productos_iniciales or [],
             fecha_hoy=datetime.date.today().isoformat(),
@@ -381,8 +394,14 @@ def nueva_cotizacion():
     if request.method == 'POST':
         datos_formulario = {
             campo: request.form.get(campo, '')
-            for campo in ('razon_social_id', 'cliente_nombre', 'cliente_celular', 'cliente_direccion', 'cliente_ruc', 'fecha')
+            for campo in ('razon_social_id', 'cliente_nombre', 'cliente_celular', 'cliente_direccion', 'cliente_ruc', 'fecha', 'vendedor_nombre')
         }
+        es_administrador = flask_login.current_user.rol == 'admin'
+        datos_formulario['vendedor_nombre'] = (
+            datos_formulario['vendedor_nombre'].strip()[:120]
+            if es_administrador and datos_formulario['vendedor_nombre'].strip()
+            else flask_login.current_user.nombre
+        )
         try:
             productos_iniciales = json.loads(request.form.get('productos_seleccionados', '[]'))
             if not isinstance(productos_iniciales, list):
@@ -465,12 +484,13 @@ def nueva_cotizacion():
             numero_cotizacion = f'{periodo_folio}-{ultimo_folio + 1:04d}'
             cursor.execute("""INSERT INTO cotizaciones (
                               cliente_nombre, cliente_celular, cliente_direccion, cliente_email, cliente_ruc,
-                              fecha, total, estado, usuario_id, tipo_pago, razon_social_id,
+                              fecha, total, estado, usuario_id, vendedor_nombre, tipo_pago, razon_social_id,
                               razon_social_nombre, razon_social_ruc, razon_social_telefono,
                               razon_social_medios_pago, numero_cotizacion
-                              ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
+                              ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
                            (cliente, celular, direccion, None, ruc, fecha, total, estado,
-                            flask_login.current_user.id, pago, razon['id'], razon['nombre'],
+                            flask_login.current_user.id, datos_formulario['vendedor_nombre'], pago,
+                            razon['id'], razon['nombre'],
                             razon['ruc'], razon['telefono'], razon['medios_pago'], numero_cotizacion))
             cot_id = cursor.fetchone()[0]
 
@@ -512,7 +532,8 @@ def detalle_cotizacion(id):
                       COALESCE(c.razon_social_telefono, ''), COALESCE(c.cliente_direccion, ''),
                       COALESCE((SELECT SUM(mc.ingreso_total) FROM movimientos_caja mc WHERE mc.cotizacion_id=c.id), 0),
                       COALESCE(c.observacion_rechazo, ''), c.razon_social_id,
-                      COALESCE(c.numero_cotizacion, '')
+                      COALESCE(c.numero_cotizacion, ''),
+                      COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre, '')
                       FROM cotizaciones c JOIN usuarios u ON c.usuario_id = u.id WHERE c.id = ?''', (id,))
     row = cursor.fetchone()
 
@@ -558,6 +579,7 @@ def detalle_cotizacion(id):
         'SELECT id, nombre, ruc, activa FROM razones_sociales WHERE activa=1 OR id=? ORDER BY nombre COLLATE NOCASE',
         (cot[16],),
     ).fetchall()
+    vendedores_sugeridos = _vendedores_sugeridos(conn)
     inventario = obtener_inventario_desde_bd()
     productos_inventario = [
         (p['id'], p['nombre'], p['precio_unitario'], p.get('costo_adquisicion', 0))
@@ -567,7 +589,8 @@ def detalle_cotizacion(id):
 
     return render_template(
         'cotizaciones/detalle.html', cotizacion=cot, detalles=detalles,
-        razones_sociales=razones, productos_inventario=productos_inventario, fecha_iso=fecha_iso,
+        razones_sociales=razones, productos_inventario=productos_inventario,
+        vendedores_sugeridos=vendedores_sugeridos, fecha_iso=fecha_iso,
         puede_editar=cot[7] in ('Pendiente', 'Rechazado', 'Rechazada'),
     )
 
@@ -578,13 +601,45 @@ def editar_cotizacion(id):
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    cursor.execute("SELECT estado, total, razon_social_id, fecha FROM cotizaciones WHERE id = ?", (id,))
+    cursor.execute(
+        "SELECT estado, total, razon_social_id, fecha, vendedor_nombre "
+        "FROM cotizaciones WHERE id = ?",
+        (id,),
+    )
     row_ant = cursor.fetchone()
     if not row_ant:
         conn.close()
         return redirect(url_for('quotes.listar_cotizaciones'))
 
     estado_anterior = row_ant['estado']
+    accion_vendedor = request.form.get('accion')
+    if request.method == 'POST' and accion_vendedor in ('actualizar_vendedor', 'actualizar_vendedor_pdf'):
+        if flask_login.current_user.rol != 'admin':
+            abort(403)
+        vendedor_nombre = request.form.get('vendedor_nombre', '').strip()[:120]
+        if not vendedor_nombre:
+            flash('Ingresa el nombre del vendedor.', 'danger')
+            conn.close()
+            return redirect(url_for('quotes.detalle_cotizacion', id=id))
+        guardado_ok = False
+        try:
+            conn.execute(
+                'UPDATE cotizaciones SET vendedor_nombre=? WHERE id=?',
+                (vendedor_nombre, id),
+            )
+            conn.commit()
+            guardado_ok = True
+            flash('Nombre del vendedor actualizado.', 'success')
+        except Exception as error:
+            conn.rollback()
+            current_app.logger.exception('Error actualizando vendedor de la cotización %s', id)
+            flash(f'No se pudo guardar el vendedor: {error}', 'danger')
+        finally:
+            conn.close()
+        if guardado_ok and accion_vendedor == 'actualizar_vendedor_pdf':
+            return redirect(url_for('quotes.exportar_cotizacion_pdf', id=id))
+        return redirect(url_for('quotes.detalle_cotizacion', id=id))
+
     if estado_anterior in ('Aprobada', 'Pagada', 'Parcial'):
         conn.close()
         flash('Las cotizaciones pagadas ya no se pueden editar.', 'warning')
@@ -593,6 +648,11 @@ def editar_cotizacion(id):
     if request.method == 'POST':
         try:
             cliente = request.form['cliente_nombre']
+            if flask_login.current_user.rol == 'admin':
+                vendedor_nombre = request.form.get('vendedor_nombre', '').strip()[:120]
+                vendedor_nombre = vendedor_nombre or row_ant['vendedor_nombre'] or flask_login.current_user.nombre
+            else:
+                vendedor_nombre = row_ant['vendedor_nombre'] or flask_login.current_user.nombre
             celular = request.form.get('cliente_celular')
             direccion = request.form.get('cliente_direccion', '').strip()
             ruc = request.form.get('cliente_ruc')
@@ -626,9 +686,10 @@ def editar_cotizacion(id):
             
             cursor.execute("""
                 UPDATE cotizaciones SET cliente_nombre=?, cliente_celular=?, cliente_direccion=?, cliente_email=NULL, fecha=?,
-                cliente_ruc=?, razon_social_id=?, razon_social_nombre=?,
+                cliente_ruc=?, vendedor_nombre=?, razon_social_id=?, razon_social_nombre=?,
                 razon_social_ruc=?, razon_social_telefono=?, razon_social_medios_pago=? WHERE id=?
-            """, (cliente, celular, direccion, fecha, ruc, razon['id'], razon['nombre'],
+            """, (cliente, celular, direccion, fecha, ruc, vendedor_nombre,
+                  razon['id'], razon['nombre'],
                   razon['ruc'], razon['telefono'], razon['medios_pago'], id))
 
             cursor.execute("DELETE FROM cotizacion_detalles WHERE cotizacion_id=?", (id,))
@@ -657,7 +718,7 @@ def editar_cotizacion(id):
 
             conn.commit()
             flash('Cotización actualizada correctamente.', 'success')
-            if request.form.get('accion') == 'guardar_pdf':
+            if request.form.get('accion') == 'guardar_pdf' and flask_login.current_user.rol == 'admin':
                 return redirect(url_for('quotes.exportar_cotizacion_pdf', id=id))
             return redirect(url_for('quotes.detalle_cotizacion', id=id, guardado=1))
             
@@ -672,12 +733,19 @@ def editar_cotizacion(id):
             conn.close()
 
     # GET
-    cursor.execute("SELECT * FROM cotizaciones WHERE id=?", (id,))
+    cursor.execute(
+        """SELECT c.*, COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre) AS vendedor_actual
+           FROM cotizaciones c
+           JOIN usuarios u ON c.usuario_id = u.id
+           WHERE c.id=?""",
+        (id,),
+    )
     cot = cursor.fetchone()
     razones = conn.execute(
         'SELECT id, nombre, ruc, activa FROM razones_sociales WHERE activa=1 OR id=? ORDER BY nombre COLLATE NOCASE',
         (cot['razon_social_id'],),
     ).fetchall()
+    vendedores_sugeridos = _vendedores_sugeridos(conn)
     
     cursor.execute('''
         SELECT cd.producto_id, cd.cantidad, cd.precio_unitario_cotizado,
@@ -708,7 +776,8 @@ def editar_cotizacion(id):
                          cotizacion=cot, 
                          detalles=detalles, 
                          productos_inventario=productos_inventario,
-                         razones_sociales=razones)
+                         razones_sociales=razones,
+                         vendedores_sugeridos=vendedores_sugeridos)
 
 @bp.route('/cotizaciones/eliminar/<int:id>', methods=['POST'])
 @admin_required
@@ -779,7 +848,7 @@ def rechazar_cotizacion(id):
     return redirect(url_for('quotes.listar_pagos'))
 
 @bp.route('/cotizaciones/exportar_pdf/<int:id>')
-@role_required('ventas')
+@admin_required
 def exportar_cotizacion_pdf(id):
     conn = crear_conexion()
     cursor = conn.cursor()
@@ -789,7 +858,8 @@ def exportar_cotizacion_pdf(id):
                       COALESCE(c.razon_social_nombre, ''), COALESCE(c.razon_social_ruc, ''),
                       COALESCE(c.razon_social_telefono, ''), COALESCE(c.razon_social_medios_pago, ''),
                       COALESCE(c.cliente_direccion, ''), c.razon_social_id,
-                      COALESCE(u.celular, '')
+                      COALESCE(u.celular, ''),
+                      COALESCE(NULLIF(TRIM(c.vendedor_nombre), ''), u.nombre, '')
                       FROM cotizaciones c JOIN usuarios u ON c.usuario_id = u.id WHERE c.id = ?''', (id,))
     cot_data = cursor.fetchone()
     
@@ -798,10 +868,22 @@ def exportar_cotizacion_pdf(id):
         flash('Cotización no encontrada', 'danger')
         return redirect(url_for('quotes.listar_cotizaciones'))
 
+    vendedor_final = (cot_data[17] or cot_data[8] or '').strip()
+    vendedor_celular = ''
+    if vendedor_final == (cot_data[8] or '').strip():
+        vendedor_celular = cot_data[16] or ''
+    elif vendedor_final:
+        fila_vendedor = cursor.execute(
+            "SELECT COALESCE(celular, '') FROM usuarios WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(?)) AND activo=1 LIMIT 1",
+            (vendedor_final,),
+        ).fetchone()
+        if fila_vendedor:
+            vendedor_celular = fila_vendedor[0] or ''
+
     cotizacion = {
         'id': cot_data[0],
         'cliente_nombre': cot_data[1],
-        'vendedor': cot_data[8] or '',
+        'vendedor': vendedor_final,
         'cliente_celular': cot_data[2] or '',
         'cliente_ruc': cot_data[4] or '',
         'fecha': cot_data[5],
@@ -813,7 +895,7 @@ def exportar_cotizacion_pdf(id):
         'razon_social_medios_pago': cot_data[13],
         'cliente_direccion': cot_data[14] or '',
         'razon_social_id': cot_data[15],
-        'vendedor_celular': cot_data[16] or '',
+        'vendedor_celular': vendedor_celular,
     }
 
     cursor.execute('''
@@ -855,7 +937,7 @@ def exportar_cotizacion_pdf(id):
         razon_social_id = cotizacion['razon_social_id'] or 1
         nombre_empresa_normalizado = nombre_empresa_upper.replace(' ', '')
         if 'DINGFENG' in nombre_empresa_normalizado:
-            color_empresa_hex = '#6D28D9'
+            color_empresa_hex = '#15803D'
         elif 'WANGNUKE' in nombre_empresa_normalizado:
             color_empresa_hex = '#9A6700'
         else:

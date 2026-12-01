@@ -136,10 +136,18 @@ def asegurar_columnas_razon_social_cotizaciones(conn=None):
             'razon_social_ruc': "TEXT NOT NULL DEFAULT ''",
             'razon_social_telefono': "TEXT NOT NULL DEFAULT ''",
             'razon_social_medios_pago': "TEXT NOT NULL DEFAULT ''",
+            'vendedor_nombre': "TEXT NOT NULL DEFAULT ''",
         }
         for columna, tipo in migraciones.items():
             if columna not in columnas:
                 conn.execute(f'ALTER TABLE cotizaciones ADD COLUMN {columna} {tipo}')
+        conn.execute(
+            """UPDATE cotizaciones
+               SET vendedor_nombre = COALESCE(
+                   (SELECT nombre FROM usuarios WHERE usuarios.id = cotizaciones.usuario_id), ''
+               )
+               WHERE vendedor_nombre IS NULL OR TRIM(vendedor_nombre) = ''"""
+        )
     conn.commit()
     if cerrar_conexion:
         conn.close()
