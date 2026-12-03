@@ -70,6 +70,21 @@ def asegurar_columna_unidad_cotizacion(conn=None):
     if cerrar_conexion:
         conn.close()
 
+def asegurar_columna_unidades_detalle_cotizacion(conn=None):
+    """Conserva en cada cotizaciÃ³n las unidades que contiene su empaque."""
+    cerrar_conexion = conn is None
+    conn = conn or crear_conexion()
+    tabla = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cotizacion_detalles'"
+    ).fetchone()
+    if tabla:
+        columnas = {fila[1] for fila in conn.execute("PRAGMA table_info(cotizacion_detalles)")}
+        if 'unidades_por_caja' not in columnas:
+            conn.execute("ALTER TABLE cotizacion_detalles ADD COLUMN unidades_por_caja INTEGER")
+            conn.commit()
+    if cerrar_conexion:
+        conn.close()
+
 def asegurar_columna_imagen_producto(conn=None):
     """Añade la ruta de imagen al catálogo existente sin alterar sus productos."""
     cerrar_conexion = conn is None
@@ -183,7 +198,49 @@ def asegurar_columnas_folios_y_cierres(conn=None):
         columnas = {fila[1] for fila in conn.execute('PRAGMA table_info(cierres_caja)')}
         if 'fecha_operativa' not in columnas:
             conn.execute("ALTER TABLE cierres_caja ADD COLUMN fecha_operativa TEXT NOT NULL DEFAULT ''")
+        if 'automatico' not in columnas:
+            conn.execute("ALTER TABLE cierres_caja ADD COLUMN automatico INTEGER NOT NULL DEFAULT 0")
         conn.execute("UPDATE cierres_caja SET fecha_operativa=substr(fecha, 1, 10) WHERE fecha_operativa='' OR fecha_operativa IS NULL")
+    conn.commit()
+    if cerrar_conexion:
+        conn.close()
+
+def asegurar_tablas_cierre_caja(conn=None):
+    """Guarda ventas manuales y datos de apertura fuera de la sesión del navegador."""
+    cerrar_conexion = conn is None
+    conn = conn or crear_conexion()
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ventas_manuales_caja (
+            id TEXT PRIMARY KEY,
+            fecha_operativa TEXT NOT NULL,
+            fecha TEXT NOT NULL,
+            monto REAL NOT NULL,
+            tipo_pago TEXT NOT NULL,
+            usuario_id INTEGER NOT NULL,
+            FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ventas_manuales_caja_fecha "
+        "ON ventas_manuales_caja(fecha_operativa, fecha)"
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS configuracion_cierre_caja (
+            fecha_operativa TEXT PRIMARY KEY,
+            monto_apertura REAL NOT NULL DEFAULT 0,
+            ingresos_extra REAL NOT NULL DEFAULT 0,
+            egresos REAL NOT NULL DEFAULT 0,
+            usuario_id INTEGER NOT NULL,
+            actualizado_en TEXT NOT NULL,
+            FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS estado_cierre_caja_automatico (
+            id INTEGER PRIMARY KEY,
+            fecha_procesada TEXT NOT NULL
+        )"""
+    )
     conn.commit()
     if cerrar_conexion:
         conn.close()
@@ -318,6 +375,7 @@ def inicializar_db(importar_excel_si_vacio=True):
         descripcion TEXT,
         precio_unitario_cotizado REAL NOT NULL,
         costo_unitario REAL DEFAULT 0,
+        unidades_por_caja INTEGER,
         FOREIGN KEY (cotizacion_id) REFERENCES cotizaciones (id),
         FOREIGN KEY (producto_id) REFERENCES inventario (id))''')
 
@@ -367,6 +425,7 @@ def inicializar_db(importar_excel_si_vacio=True):
     # Asigna folios mensuales a los registros históricos, conservando el ID interno.
     check_and_add_column('cotizacion_detalles', 'costo_unitario', 'REAL', 0.0)
     check_and_add_column('cotizacion_detalles', 'unidad', "TEXT", 'und')
+    asegurar_columna_unidades_detalle_cotizacion(conn)
     check_and_add_column('movimientos_caja', 'tipo_pago', 'TEXT', 'Efectivo')
     check_and_add_column('cierres_caja', 'diferencia_total', 'REAL', 0.0)
     check_and_add_column('cierres_caja', 'monto_apertura', 'REAL', 0.0)

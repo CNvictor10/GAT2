@@ -53,6 +53,18 @@
     .quote-product-table { max-height:55vh; overflow:auto; overscroll-behavior:contain; }
     .quote-product-table #products_table thead { position:sticky; top:0; z-index:2; }
     .quote-product-search { padding:1.25rem!important; }
+    .quote-product-search .input-group { align-items:stretch; }
+    .quote-product-search__field { position:relative; flex:1 1 auto; min-width:0; }
+    .quote-product-search__field #product_search { border-radius:.375rem 0 0 .375rem; }
+    .quote-product-suggestions { position:absolute; z-index:1080; top:calc(100% + 4px); left:0; right:0; max-height:250px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 12px 28px rgba(15,35,60,.2); padding:5px; }
+    .quote-product-suggestions[hidden] { display:none; }
+    .quote-product-suggestion { display:block; width:100%; padding:9px 11px; border:0; border-radius:7px; text-align:left; white-space:normal; }
+    .quote-product-suggestion:hover,.quote-product-suggestion:focus { outline:0; }
+    .quote-product-suggestion small { display:block; color:#65758a; }
+    .quote-client-suggestions { position:absolute; z-index:1080; top:calc(100% + 4px); left:0; right:0; max-height:250px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 12px 28px rgba(15,35,60,.2); padding:5px; }
+    .quote-client-suggestions[hidden] { display:none; }
+    .quote-client-suggestion { display:block; width:100%; height:42px; overflow:hidden; padding:8px 11px; border:0; border-radius:7px; text-align:left; text-overflow:ellipsis; white-space:nowrap; }
+    .quote-client-suggestion:hover,.quote-client-suggestion:focus { outline:0; }
     @media(max-width:767px){.quote-editor__body{padding:1rem}.client-fields{margin-left:0;margin-right:0}.quote-product-search{padding:1rem!important}#products_table{min-width:940px}}
 
     /* Inputs más limpios */
@@ -115,7 +127,6 @@
 
         <div class="mb-4 col-md-6">
             <label for="vendedor_nombre" class="form-label fw-bold">Vendedor *</label>
-            {% if current_user.rol == 'admin' %}
             <input type="text" class="form-control" id="vendedor_nombre" name="vendedor_nombre" value="{{ datos_formulario.get('vendedor_nombre') or current_user.nombre }}" list="vendedoresSugeridosNueva" maxlength="120" autocomplete="off" required>
             <datalist id="vendedoresSugeridosNueva">
                 {% for vendedor in vendedores_sugeridos %}
@@ -123,9 +134,6 @@
                 {% endfor %}
             </datalist>
             <div class="form-text">Puedes cambiar el nombre que aparecerá en esta cotización y su PDF.</div>
-            {% else %}
-            <div class="form-control-plaintext fw-semibold">{{ current_user.nombre }}</div>
-            {% endif %}
         </div>
 
         <div class="section-title text-primary">
@@ -135,7 +143,10 @@
         <div class="client-fields row g-3">
             <div class="col-md-6">
                 <label for="cliente_nombre" class="form-label">Nombre del cliente <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="cliente_nombre" name="cliente_nombre" placeholder="Nombre completo o razón social" list="lista_clientes_nombres" autocomplete="off" required>
+                <div class="quote-product-search__field">
+                    <input type="text" class="form-control" id="cliente_nombre" name="cliente_nombre" placeholder="Nombre completo o razón social" autocomplete="off" aria-autocomplete="list" aria-controls="cliente_nombre_sugerencias" aria-expanded="false" required>
+                    <div id="cliente_nombre_sugerencias" class="quote-client-suggestions" role="listbox" hidden></div>
+                </div>
                 <datalist id="lista_clientes_nombres">
                     {% for c_nom in clientes_guardados %}
                     <option value="{{ c_nom }}"></option>
@@ -145,7 +156,10 @@
             </div>
             <div class="col-md-6">
                 <label for="cliente_celular" class="form-label">Celular</label>
-                <input type="tel" class="form-control" id="cliente_celular" name="cliente_celular" placeholder="999 999 999" list="lista_clientes_telefonos" autocomplete="off">
+                <div class="quote-product-search__field">
+                    <input type="tel" class="form-control" id="cliente_celular" name="cliente_celular" placeholder="999 999 999" autocomplete="off" aria-autocomplete="list" aria-controls="cliente_celular_sugerencias" aria-expanded="false">
+                    <div id="cliente_celular_sugerencias" class="quote-client-suggestions" role="listbox" hidden></div>
+                </div>
                 <datalist id="lista_clientes_telefonos">
                     {% for tel in telefonos_guardados %}
                     <option value="{{ tel }}"></option>
@@ -165,7 +179,10 @@
         <div class="card bg-light border-0 p-3 mb-3 quote-product-search">
             <label class="form-label small fw-bold text-muted">{{ t('lbl_buscar_inv') }}</label>
             <div class="input-group">
-                <input type="text" id="product_search" class="form-control form-control-lg" placeholder="{{ t('ph_escribe_prod') }}" list="product_options">
+                <div class="quote-product-search__field">
+                    <input type="text" id="product_search" class="form-control form-control-lg" placeholder="{{ t('ph_escribe_prod') }}" autocomplete="off" aria-autocomplete="list" aria-controls="product_suggestions" aria-expanded="false">
+                    <div id="product_suggestions" class="quote-product-suggestions" role="listbox" hidden></div>
+                </div>
                 <button class="btn btn-primary fw-bold px-4" type="button" id="add_product_btn">
                     <i class="fas fa-plus me-1"></i> {{ t('btn_agregar') }}
                 </button>
@@ -176,7 +193,8 @@
                 {% for producto in productos_inventario %}
                 <option value="{{ producto[1] }}"
                         data-id="{{ producto[0] }}"
-                        data-price="{{ producto[2] }}">
+                        data-price="{{ producto[2] }}"
+                        data-unidades="{{ producto[3] }}">
                 {% endfor %}
             </datalist>
         </div>
@@ -185,23 +203,21 @@
             <table class="table table-hover mb-0" id="products_table">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 5%;">#</th>
-                        <th style="width: 25%;">{{ t('inv_col_nombre') }}</th>
-                        <th class="text-center" style="width: 10%;">Unidad</th>
-                        <th class="text-center" style="width: 8%;">{{ t('inv_col_cant') }}</th>
-                        <th class="text-center" style="width: 13%;">{{ t('inv_col_precio') }} (S/)</th>
-                        <th class="text-end" style="width: 19%;">{{ t('col_subtotal') }}</th>
-                        <th style="width: 5%;"></th>
+                        <th>#</th><th>{{ t('inv_col_nombre') }}</th><th>Unidad</th>
+                        <th class="text-center">Cant.</th><th class="text-center">Und. x caja</th>
+                        <th class="text-center">Total und.</th><th class="text-end">P. unit. (S/)</th>
+                        <th class="text-end">{{ t('col_subtotal') }}</th><th></th>
                     </tr>
                 </thead>
                 <tbody class="bg-white">
                     </tbody>
                 <tfoot class="bg-light">
                     <tr>
-                        <td colspan="5" class="text-end fw-bold text-secondary pt-3">{{ t('lbl_total_pagar') }}</td>
-                        <td colspan="2" class="text-end pt-3 pe-4">
+                        <td colspan="7" class="text-end fw-bold text-secondary pt-3 text-uppercase">{{ t('lbl_total_pagar') }}</td>
+                        <td class="text-end pt-3 pe-3">
                             <span class="fs-4 fw-bold text-success">S/ <span id="total-cotizacion">0.00</span></span>
                         </td>
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>
@@ -241,6 +257,147 @@
         const clienteRucInput = document.getElementById('cliente_ruc');
         const clienteBusquedaEstado = document.getElementById('cliente_busqueda_estado');
         const clienteHistorial = document.getElementById('cliente_historial');
+        const clienteNombreSugerencias = document.getElementById('cliente_nombre_sugerencias');
+        const nombresClientesGuardados = Array.from(document.getElementById('lista_clientes_nombres').options)
+            .map(opcion => opcion.value.trim()).filter(Boolean);
+        let indiceClienteActivo = -1;
+        const ocultarSugerenciasCliente = () => {
+            clienteNombreSugerencias.hidden = true;
+            clienteNombreInput.setAttribute('aria-expanded', 'false');
+            indiceClienteActivo = -1;
+        };
+        const mostrarSugerenciasCliente = () => {
+            const consulta = clienteNombreInput.value.trim().toLocaleLowerCase();
+            clienteNombreSugerencias.replaceChildren();
+            indiceClienteActivo = -1;
+            if (!consulta) {
+                ocultarSugerenciasCliente();
+                return;
+            }
+            const coincidencias = nombresClientesGuardados.filter(nombre => nombre.toLocaleLowerCase().includes(consulta));
+            coincidencias.forEach(nombre => {
+                const opcion = document.createElement('button');
+                opcion.type = 'button';
+                opcion.className = 'quote-client-suggestion';
+                opcion.setAttribute('role', 'option');
+                opcion.textContent = nombre;
+                opcion.title = nombre;
+                opcion.addEventListener('mousedown', event => event.preventDefault());
+                opcion.addEventListener('click', () => {
+                    clienteNombreInput.value = nombre;
+                    ocultarSugerenciasCliente();
+                    clienteNombreInput.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                clienteNombreSugerencias.appendChild(opcion);
+            });
+            if (!coincidencias.length) {
+                const vacio = document.createElement('div');
+                vacio.className = 'px-3 py-2 small text-muted';
+                vacio.textContent = 'No hay clientes guardados que coincidan.';
+                clienteNombreSugerencias.appendChild(vacio);
+            }
+            clienteNombreSugerencias.hidden = false;
+            clienteNombreInput.setAttribute('aria-expanded', 'true');
+        };
+        clienteNombreInput.addEventListener('input', mostrarSugerenciasCliente);
+        clienteNombreInput.addEventListener('focus', mostrarSugerenciasCliente);
+        clienteNombreInput.addEventListener('keydown', event => {
+            if (clienteNombreSugerencias.hidden) return;
+            const opciones = Array.from(clienteNombreSugerencias.querySelectorAll('.quote-client-suggestion'));
+            if (event.key === 'ArrowDown' && opciones.length) {
+                event.preventDefault();
+                indiceClienteActivo = (indiceClienteActivo + 1) % opciones.length;
+                opciones[indiceClienteActivo].focus();
+            } else if (event.key === 'Escape') {
+                ocultarSugerenciasCliente();
+            } else if (event.key === 'Enter' && opciones.length) {
+                event.preventDefault();
+                opciones[indiceClienteActivo >= 0 ? indiceClienteActivo : 0].click();
+            }
+        });
+        clienteNombreSugerencias.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            const opciones = Array.from(clienteNombreSugerencias.querySelectorAll('.quote-client-suggestion'));
+            if (!opciones.length) return;
+            indiceClienteActivo = (indiceClienteActivo + (event.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+            opciones[indiceClienteActivo].focus();
+        });
+        document.addEventListener('click', event => {
+            if (!event.target.closest('#cliente_nombre_sugerencias, #cliente_nombre')) ocultarSugerenciasCliente();
+        });
+
+        const clienteCelularSugerencias = document.getElementById('cliente_celular_sugerencias');
+        const telefonosClientesGuardados = Array.from(document.getElementById('lista_clientes_telefonos').options)
+            .map(opcion => opcion.value.trim()).filter(Boolean);
+        let indiceCelularActivo = -1;
+        const ocultarSugerenciasCelular = () => {
+            clienteCelularSugerencias.hidden = true;
+            clienteCelularInput.setAttribute('aria-expanded', 'false');
+            indiceCelularActivo = -1;
+        };
+        const mostrarSugerenciasCelular = () => {
+            const consulta = clienteCelularInput.value.replace(/\D/g, '');
+            clienteCelularSugerencias.replaceChildren();
+            indiceCelularActivo = -1;
+            if (!consulta) {
+                ocultarSugerenciasCelular();
+                return;
+            }
+            const coincidencias = telefonosClientesGuardados.filter(telefono =>
+                telefono.replace(/\D/g, '').includes(consulta)
+            );
+            coincidencias.forEach(telefono => {
+                const opcion = document.createElement('button');
+                opcion.type = 'button';
+                opcion.className = 'quote-client-suggestion';
+                opcion.setAttribute('role', 'option');
+                opcion.textContent = telefono;
+                opcion.title = telefono;
+                opcion.addEventListener('mousedown', event => event.preventDefault());
+                opcion.addEventListener('click', () => {
+                    clienteCelularInput.value = telefono;
+                    ocultarSugerenciasCelular();
+                    clienteCelularInput.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                clienteCelularSugerencias.appendChild(opcion);
+            });
+            if (!coincidencias.length) {
+                const vacio = document.createElement('div');
+                vacio.className = 'px-3 py-2 small text-muted';
+                vacio.textContent = 'No hay celulares guardados que coincidan.';
+                clienteCelularSugerencias.appendChild(vacio);
+            }
+            clienteCelularSugerencias.hidden = false;
+            clienteCelularInput.setAttribute('aria-expanded', 'true');
+        };
+        clienteCelularInput.addEventListener('input', mostrarSugerenciasCelular);
+        clienteCelularInput.addEventListener('focus', mostrarSugerenciasCelular);
+        clienteCelularInput.addEventListener('keydown', event => {
+            if (clienteCelularSugerencias.hidden) return;
+            const opciones = Array.from(clienteCelularSugerencias.querySelectorAll('.quote-client-suggestion'));
+            if (event.key === 'ArrowDown' && opciones.length) {
+                event.preventDefault();
+                indiceCelularActivo = (indiceCelularActivo + 1) % opciones.length;
+                opciones[indiceCelularActivo].focus();
+            } else if (event.key === 'Escape') {
+                ocultarSugerenciasCelular();
+            } else if (event.key === 'Enter' && opciones.length) {
+                event.preventDefault();
+                opciones[indiceCelularActivo >= 0 ? indiceCelularActivo : 0].click();
+            }
+        });
+        clienteCelularSugerencias.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            const opciones = Array.from(clienteCelularSugerencias.querySelectorAll('.quote-client-suggestion'));
+            if (!opciones.length) return;
+            indiceCelularActivo = (indiceCelularActivo + (event.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+            opciones[indiceCelularActivo].focus();
+        });
+        document.addEventListener('click', event => {
+            if (!event.target.closest('#cliente_celular_sugerencias, #cliente_celular')) ocultarSugerenciasCelular();
+        });
 
         const mostrarHistorialCliente = (historial = []) => {
             clienteHistorial.replaceChildren();
@@ -358,7 +515,78 @@
             id: option.dataset.id,
             nombre: option.value,
             precio: parseFloat(option.dataset.price),
+            unidadesPorCaja: Math.max(1, parseInt(option.dataset.unidades, 10) || 1),
         }));
+        const productSuggestions = document.getElementById('product_suggestions');
+        let suggestionIndex = -1;
+        const ocultarSugerenciasProducto = () => {
+            productSuggestions.hidden = true;
+            productSearchInput.setAttribute('aria-expanded', 'false');
+            suggestionIndex = -1;
+        };
+        const renderSugerenciasProducto = () => {
+            const consulta = productSearchInput.value.trim().toLocaleLowerCase();
+            productSuggestions.replaceChildren();
+            suggestionIndex = -1;
+            if (!consulta) {
+                ocultarSugerenciasProducto();
+                return;
+            }
+            const resultados = productosInventario.filter(producto => producto.nombre.toLocaleLowerCase().includes(consulta));
+            if (!resultados.length) {
+                const vacio = document.createElement('div');
+                vacio.className = 'px-3 py-2 small text-muted';
+                vacio.textContent = 'No se encontraron productos.';
+                productSuggestions.appendChild(vacio);
+            } else {
+                resultados.forEach((producto, indice) => {
+                    const opcion = document.createElement('button');
+                    opcion.type = 'button';
+                    opcion.className = 'quote-product-suggestion';
+                    opcion.setAttribute('role', 'option');
+                    opcion.dataset.indice = String(indice);
+                    const nombre = document.createElement('span');
+                    nombre.textContent = producto.nombre;
+                    const precio = document.createElement('small');
+                    precio.textContent = `S/ ${Number(producto.precio || 0).toFixed(2)}`;
+                    opcion.append(nombre, precio);
+                    opcion.addEventListener('click', () => {
+                        productSearchInput.value = producto.nombre;
+                        ocultarSugerenciasProducto();
+                        addProductBtn.click();
+                    });
+                    productSuggestions.appendChild(opcion);
+                });
+            }
+            productSuggestions.hidden = false;
+            productSearchInput.setAttribute('aria-expanded', 'true');
+        };
+        productSearchInput.addEventListener('input', renderSugerenciasProducto);
+        productSearchInput.addEventListener('keydown', event => {
+            if (productSuggestions.hidden) return;
+            const opciones = Array.from(productSuggestions.querySelectorAll('.quote-product-suggestion'));
+            if (event.key === 'ArrowDown' && opciones.length) {
+                event.preventDefault();
+                suggestionIndex = (suggestionIndex + 1) % opciones.length;
+                opciones[suggestionIndex].focus();
+            } else if (event.key === 'Escape') {
+                ocultarSugerenciasProducto();
+            } else if (event.key === 'Enter' && opciones.length) {
+                event.preventDefault();
+                opciones[suggestionIndex >= 0 ? suggestionIndex : 0].click();
+            }
+        });
+        productSuggestions.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const opciones = Array.from(productSuggestions.querySelectorAll('.quote-product-suggestion'));
+                suggestionIndex = (suggestionIndex + (event.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+                opciones[suggestionIndex]?.focus();
+            }
+        });
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.quote-product-search__field')) ocultarSugerenciasProducto();
+        });
         const datosFormulario = {{ datos_formulario|tojson }};
         const productosIniciales = {{ productos_iniciales|tojson }};
         razonSocialInput.value = datosFormulario.razon_social_id || '';
@@ -377,7 +605,8 @@
                 if(subtotalCell) {
                     const cantidad = Number.parseFloat(row.querySelector('.quantity-input').value) || 0;
                     const precio = Number.parseFloat(row.querySelector('.price-input').value) || 0;
-                    total += cantidad * precio;
+                    const unidadesPorCaja = Number.parseInt(row.dataset.unidadesPorCaja, 10) || 1;
+                    total += cantidad * unidadesPorCaja * precio;
                 }
             });
             totalDisplay.textContent = formatMoney(total);
@@ -387,7 +616,10 @@
         const updateRowSubtotal = (row) => {
             const quantity = parseFloat(row.querySelector('.quantity-input').value) || 0;
             const price = parseFloat(row.querySelector('.price-input').value) || 0;
-            const subtotal = (quantity * price);
+            const unidadesPorCaja = Number.parseInt(row.dataset.unidadesPorCaja, 10) || 1;
+            const totalUnidades = quantity * unidadesPorCaja;
+            const subtotal = totalUnidades * price;
+            row.querySelector('.total-units-display').textContent = String(totalUnidades);
 
             // Actualizamos el texto visible
             const subtotalCell = row.querySelector('.subtotal-display');
@@ -408,7 +640,9 @@
             };
             const cantidadInicial = Number(inicial.cantidad) > 0 ? Number(inicial.cantidad) : 1;
             const unidadInicial = inicial.unidad || 'und';
+            const unidadesPorCaja = Math.max(1, parseInt(inicial.unidades_por_caja ?? producto.unidadesPorCaja, 10) || 1);
             const precioInicial = Number(inicial.precio) > 0 ? Number(inicial.precio) : producto.precio;
+            row.dataset.unidadesPorCaja = String(unidadesPorCaja);
 
             row.innerHTML = `
                 <td class="text-center">${productsTableBody.children.length + 1}</td>
@@ -425,10 +659,15 @@
                     <input type="number" class="form-control form-control-sm quantity-input text-center fw-bold" value="${cantidadInicial}" min="1">
                 </td>
                 <td>
+                    <input type="number" class="form-control form-control-sm units-per-box-input text-center"
+                           value="${unidadesPorCaja}" min="1" step="1" aria-label="Unidades por caja">
+                </td>
+                <td class="text-center total-units-display">${cantidadInicial * unidadesPorCaja}</td>
+                <td>
                     <input type="number" class="form-control form-control-sm price-input text-center" value="${precioInicial.toFixed(2)}" min="0.01" step="0.01">
                 </td>
                 <td class="text-end fw-bold subtotal-display">
-                    S/ <span class="subtotal-val">${formatMoney(cantidadInicial * precioInicial)}</span>
+                    S/ <span class="subtotal-val">${formatMoney(cantidadInicial * unidadesPorCaja * precioInicial)}</span>
                 </td>
                 <td class="text-center">
                     <button type="button" class="btn btn-outline-danger btn-sm border-0 remove-product-btn" title="Quitar producto" aria-label="Quitar producto">
@@ -436,6 +675,12 @@
                     </button>
                 </td>
             `;
+            row.querySelector('.units-per-box-input').addEventListener('input', () => {
+                const input = row.querySelector('.units-per-box-input');
+                const factor = Math.max(1, parseInt(input.value, 10) || 1);
+                row.dataset.unidadesPorCaja = String(factor);
+                updateRowSubtotal(row);
+            });
             productsTableBody.appendChild(row);
             updateTotal();
         };
@@ -468,6 +713,7 @@
                     createProductRow(foundProduct);
                 }
                 productSearchInput.value = '';
+                ocultarSugerenciasProducto();
                 productSearchInput.focus(); // Mantener foco para seguir agregando
             } else {
                 // TRADUCCIÓN JS
@@ -537,7 +783,11 @@
                         id: id,
                         cantidad: cantidad,
                         precio: precio,
-                        unidad: unitInput.value
+                        unidad: unitInput.value,
+                        unidades_por_caja: Math.max(
+                            1,
+                            Number.parseInt(row.querySelector('.units-per-box-input').value, 10) || 1
+                        )
                     });
                 }
             });

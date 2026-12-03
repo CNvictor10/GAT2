@@ -13,10 +13,12 @@ from database import (
     asegurar_columna_dni_usuarios,
     asegurar_columna_imagen_producto,
     asegurar_columna_unidad_cotizacion,
+    asegurar_columna_unidades_detalle_cotizacion,
     asegurar_columna_unidades_por_caja,
     asegurar_columnas_administracion_usuarios,
     asegurar_columnas_folios_y_cierres,
     asegurar_columnas_razon_social_cotizaciones,
+    asegurar_tablas_cierre_caja,
     asegurar_tabla_importaciones,
     obtener_inventario_desde_bd,
 )
@@ -94,11 +96,13 @@ def _prepare_database_schema():
     """Apply the existing idempotent compatibility updates before serving requests."""
     asegurar_columna_unidades_por_caja()
     asegurar_columna_unidad_cotizacion()
+    asegurar_columna_unidades_detalle_cotizacion()
     asegurar_columna_imagen_producto()
     asegurar_columna_dni_usuarios()
     asegurar_columnas_administracion_usuarios()
     asegurar_columnas_razon_social_cotizaciones()
     asegurar_columnas_folios_y_cierres()
+    asegurar_tablas_cierre_caja()
     asegurar_tabla_importaciones()
 
 
@@ -155,6 +159,9 @@ app = create_app()
 
 def iniciar(app_instance=None):
     app_instance = app_instance or app
+    from backend.cash_closing_scheduler import iniciar_scheduler_cierre_caja
+
+    iniciar_scheduler_cierre_caja(app_instance)
     print('Iniciando aplicación...')
 
     try:

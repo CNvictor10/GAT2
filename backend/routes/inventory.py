@@ -102,6 +102,9 @@ def agregar_inventario():
         try:
             imagen = guardar_imagen_producto(request.files.get('imagen'))
             precio_unitario = float(request.form.get('precio_unitario') or request.form.get('precio_unidad_nuevo') or 0)
+            unidades_por_caja = int(request.form.get('unidades_por_caja') or 1)
+            if unidades_por_caja < 1:
+                raise ValueError('Las unidades por caja o empaque deben ser al menos 1.')
             crear_producto({
                 'nombre': request.form['nombre'],
                 'nombre_en': request.form.get('nombre_en', ''),
@@ -109,6 +112,7 @@ def agregar_inventario():
                 'descripcion': request.form['descripcion'],
                 'cantidad': int(request.form['cantidad']),
                 'precio_unitario': precio_unitario,
+                'unidades_por_caja': unidades_por_caja,
                 'umbral_stock': int(request.form['umbral_stock']),
                 'imagen': imagen,
             })
@@ -134,6 +138,9 @@ def editar_inventario(id):
             imagen_actual = producto.get('imagen', '')
             archivo_imagen = request.files.get('imagen')
             precio_unitario = float(request.form.get('precio_unitario') or request.form.get('precio_unidad_nuevo') or 0)
+            unidades_por_caja = int(request.form.get('unidades_por_caja') or 1)
+            if unidades_por_caja < 1:
+                raise ValueError('Las unidades por caja o empaque deben ser al menos 1.')
             nueva_imagen = guardar_imagen_producto(archivo_imagen) if archivo_imagen and archivo_imagen.filename else imagen_actual
             if request.form.get('quitar_imagen') == '1':
                 nueva_imagen = ''
@@ -142,6 +149,7 @@ def editar_inventario(id):
                 'descripcion': request.form['descripcion'],
                 'cantidad': int(request.form['cantidad']),
                 'precio_unitario': precio_unitario,
+                'unidades_por_caja': unidades_por_caja,
                 'umbral_stock': int(request.form['umbral_stock']),
                 # El costo es interno y este formulario no lo modifica.
                 'costo_adquisicion': float(producto.get('costo_adquisicion', 0)),

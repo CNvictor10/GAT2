@@ -276,7 +276,7 @@
 {% endblock %}
 
 {% block content %}
-{% set mostrar_importaciones = current_user.rol == 'admin' and current_user.id|string == admin_principal_id|string %}
+{% set mostrar_importaciones = current_user.is_authenticated %}
 
 <div class="top-header mb-4">
     <div>

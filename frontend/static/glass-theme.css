@@ -130,6 +130,35 @@ body::before {
     backdrop-filter: blur(22px);
 }
 
+.main-content .card,
+.main-content .product-list-container,
+.main-content .client-fields,
+.main-content .quote-editor__actions {
+    border-color: rgba(255, 255, 255, .58) !important;
+    background-color: rgba(255, 255, 255, .28) !important;
+    box-shadow: 0 10px 30px rgba(39, 54, 112, .11), inset 0 1px 0 rgba(255, 255, 255, .35);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+.main-content .card-header.bg-light,
+.main-content .card-footer.bg-light,
+.main-content .bg-light {
+    border-color: rgba(255, 255, 255, .38) !important;
+    background-color: rgba(255, 255, 255, .16) !important;
+}
+
+.main-content .bg-white:not(input):not(textarea):not(select):not(.input-group-text):not(.btn) {
+    background-color: rgba(255, 255, 255, .2) !important;
+}
+
+#tablaEdicionCotizacion thead th,
+#products_table thead th {
+    background-color: rgba(99, 119, 203, .16) !important;
+    color: #37436d !important;
+    border-bottom-color: rgba(90, 106, 154, .2) !important;
+}
+
 .main-content .kpi-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 18px 40px rgba(39, 54, 112, .2) !important;
@@ -275,6 +304,42 @@ body::before {
 .login-container .form-control:focus {
     border-color: #7188f0 !important;
     box-shadow: 0 0 0 .22rem rgba(113, 136, 240, .2) !important;
+}
+
+.main-content #product_suggestions,
+.main-content #cliente_nombre_sugerencias,
+.main-content #cliente_celular_sugerencias {
+    background: #fff !important;
+    opacity: 1 !important;
+    z-index: 1090;
+}
+
+.main-content .quote-product-search,
+.main-content .client-fields {
+    position: relative;
+    z-index: 1;
+}
+
+.main-content .quote-product-search:focus-within,
+.main-content .client-fields:focus-within {
+    z-index: 30;
+}
+
+.main-content #product_suggestions .quote-product-suggestion,
+.main-content #cliente_nombre_sugerencias .quote-client-suggestion,
+.main-content #cliente_celular_sugerencias .quote-client-suggestion {
+    background: #fff !important;
+    color: #24364b !important;
+}
+
+.main-content #product_suggestions .quote-product-suggestion:hover,
+.main-content #product_suggestions .quote-product-suggestion:focus,
+.main-content #cliente_nombre_sugerencias .quote-client-suggestion:hover,
+.main-content #cliente_nombre_sugerencias .quote-client-suggestion:focus,
+.main-content #cliente_celular_sugerencias .quote-client-suggestion:hover,
+.main-content #cliente_celular_sugerencias .quote-client-suggestion:focus {
+    background: #edf4ff !important;
+    color: #24364b !important;
 }
 
 .modal-content,

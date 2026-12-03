@@ -12,36 +12,12 @@
         background-color: #fff;
         box-shadow: 0 2px 4px rgba(0,0,0,0.05);
     }
-    .detalle-row {
-        border-bottom: 1px dashed #e9ecef;
-        padding: 8px 4px;
-        transition: background-color 0.2s;
-    }
-    .detalle-row .form-control { min-height:38px; font-size:.9rem; }
-    .detalle-row > div { padding-left:.55rem; padding-right:.55rem; }
-    #detalleCotizacionContainer { max-height:55vh; overflow-y:auto; overscroll-behavior:contain; padding-inline:.25rem; }
+    #detalleCotizacionContainer { max-height:55vh; overflow:auto; overscroll-behavior:contain; }
+    #tablaEdicionCotizacion { min-width:1100px; }
+    #tablaEdicionCotizacion thead th { position:sticky; top:0; z-index:2; background:#f8f9fa; }
+    #tablaEdicionCotizacion tbody td { vertical-align:middle; }
+    #tablaEdicionCotizacion .form-control,#tablaEdicionCotizacion .form-select { min-width:78px; }
     .cotizacion-edit-page { width:100%; max-width:none; }
-    .detalle-row:hover {
-        background-color: #f8f9fa;
-    }
-    .detalle-row:last-child {
-        border-bottom: none;
-    }
-    .total-summary {
-        font-size: 1.4em;
-        font-weight: 700;
-        color: var(--primary-blue-dark);
-    }
-    /* Estilos responsivos adaptados para inputs móviles */
-    @media (max-width: 767.98px) {
-        .detalle-row {
-            margin-bottom: 1rem;
-            padding: 15px;
-            border: 1px solid #dee2e6;
-            border-radius: 0.25rem;
-            background-color: #fff;
-        }
-    }
 </style>
 {% endblock %}
 
@@ -67,16 +43,12 @@
                     </div>
                     <div class="col-md-6">
                         <label for="vendedor_nombre" class="form-label">Vendedor (*)</label>
-                        {% if current_user.rol == 'admin' %}
                         <input type="text" class="form-control" id="vendedor_nombre" name="vendedor_nombre" value="{{ cotizacion['vendedor_actual'] or cotizacion['vendedor_nombre'] or current_user.nombre }}" list="vendedoresSugeridosEditar" maxlength="120" autocomplete="off" required>
                         <datalist id="vendedoresSugeridosEditar">
                             {% for vendedor in vendedores_sugeridos %}
                             <option value="{{ vendedor }}"></option>
                             {% endfor %}
                         </datalist>
-                        {% else %}
-                        <div class="form-control-plaintext fw-semibold">{{ cotizacion['vendedor_actual'] or cotizacion['vendedor_nombre'] or current_user.nombre }}</div>
-                        {% endif %}
                     </div>
                     <div class="col-12">
                         <label for="razon_social_id" class="form-label">Razón social emisora (*)</label>
@@ -113,28 +85,31 @@
 
         {# --- SECCIÓN: DETALLES DE PRODUCTOS --- #}
         <h4 class="mt-4"><i class="fas fa-boxes me-2"></i>{{ t('sec_detalles_prod') }}</h4>
-        <div class="product-list-container mb-4">
-
-            {# Cabecera oculta en móviles #}
-            <div class="row fw-bold border-bottom pb-2 mb-2 d-none d-md-flex text-secondary">
-                <div class="col-md-1 text-center">#</div>
-                <div class="col-md-3">{{ t('inv_col_nombre') }}</div>
-                <div class="col-md-1 text-center">Unidad</div>
-                <div class="col-md-1 text-center">{{ t('inv_col_cant') }}</div>
-                <div class="col-md-2">{{ t('inv_col_precio') }} unitario</div>
-                <div class="col-md-3 text-end">{{ t('col_subtotal') }}</div>
-                <div class="col-md-1"></div>
+        <div class="product-list-container mb-4 p-3">
+            <div id="detalleCotizacionContainer" class="table-responsive">
+                <table id="tablaEdicionCotizacion" class="table table-hover table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th><th>{{ t('inv_col_nombre') }}</th><th>Unidad</th>
+                            <th class="text-center">Cant.</th><th class="text-center">Und. x caja</th>
+                            <th class="text-center">Total und.</th><th class="text-end">P. unit. (S/)</th>
+                            <th class="text-end">{{ t('col_subtotal') }}</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="detalleCotizacionFilas"></tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <th colspan="7" class="text-end text-uppercase">Total de la cotización:</th>
+                            <th class="text-end text-success text-nowrap">S/ <span id="totalCotizacionDisplay">0.00</span></th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
-
-            <div id="detalleCotizacionContainer"></div>
-
-            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center mt-4 border-top pt-3 gap-3">
-                <button type="button" class="btn btn-info text-white w-100 w-sm-auto shadow-sm" data-bs-toggle="modal" data-bs-target="#agregarProductoModal">
+            <div class="d-flex justify-content-start mt-3">
+                <button type="button" class="btn btn-info text-white shadow-sm" data-bs-toggle="modal" data-bs-target="#agregarProductoModal">
                     <i class="fa fa-plus-circle"></i> {{ t('btn_anadir_prod') }}
                 </button>
-                <p class="total-summary mb-0">
-                    {{ t('cot_col_total') }}: <span class="text-primary fw-bold">S/ <span id="totalCotizacionDisplay">0.00</span></span>
-                </p>
             </div>
         </div>
 
@@ -143,9 +118,7 @@
         {# --- BOTONES DE ACCIÓN --- #}
         <div class="mt-4 text-center mb-5 d-flex flex-column flex-sm-row justify-content-center gap-2">
             <button type="submit" name="accion" value="guardar" class="btn btn-success btn-lg px-4 shadow-sm"><i class="fa fa-save"></i> {{ t('btn_guardar') }}</button>
-            {% if current_user.rol == 'admin' %}
             <button type="submit" name="accion" value="guardar_pdf" class="btn btn-primary btn-lg px-4 shadow-sm"><i class="fas fa-print me-1"></i>Guardar e imprimir PDF</button>
-            {% endif %}
             <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-secondary btn-lg px-5 shadow-sm">{{ t('btn_cancelar') }}</a>
         </div>
     </form>
@@ -172,7 +145,8 @@
                             <option value="{{ producto[0] }}"
                                     data-nombre="{{ producto[1] }}"
                                     data-precio="{{ producto[2] }}"
-                                    data-costo="{{ producto[3] or 0 }}">
+                                    data-costo="{{ producto[3] or 0 }}"
+                                    data-unidades-por-caja="{{ producto[4] or 1 }}">
                                 {{ producto[1] }} (S/ {{ producto[2]|dinero }})
                             </option>
                         {% endfor %}
@@ -220,52 +194,22 @@
             nombre: item.nombre_producto,
             unidad: item.unidad || 'und',
             cantidad: parseInt(item.cantidad),
+            unidades_por_caja: Math.max(1, parseInt(item.unidades_por_caja, 10) || 1),
             precio: parseFloat(item.precio_unitario_cotizado),
             costo: parseFloat(item.costo_unitario || 0)
         });
     });
 
-    // --- MANEJO DE CAMBIOS DINÁMICOS DESDE LA TABLA ---
-    function updateDetalleUnidad(tempId, unidad) {
-        const item = detallesCotizacion.find(i => i.temp_id === parseFloat(tempId));
-        if (item) item.unidad = unidad;
-    }
-
-    function updateDetalleCantidad(tempId, val) {
-        const item = detallesCotizacion.find(i => i.temp_id === parseFloat(tempId));
-        if (item) {
-            item.cantidad = Math.max(1, parseInt(val) || 1);
-            calcularYRenderizarTotales();
-        }
-    }
-
-    // Calcula de forma ligera los cambios sin redibujar el DOM completo (evita perder foco del input)
-    function updateDetallePrecio(tempId, val) {
-        const item = detallesCotizacion.find(i => i.temp_id === parseFloat(tempId));
-        if (item) {
-            item.precio = Math.max(0.01, parseFloat(val) || 0.01);
-            calcularYRenderizarTotales();
-        }
-    }
-
-    function updateDetalleCosto(tempId, val) {
-        const item = detallesCotizacion.find(i => i.temp_id === parseFloat(tempId));
-        if (item) {
-            item.costo = Math.max(0, parseFloat(val) || 0);
-            calcularYRenderizarTotales();
-        }
-    }
-
     function calcularYRenderizarTotales() {
         let total = 0;
-        let totalCosto = 0;
         detallesCotizacion.forEach(item => {
-            const subtotal = item.cantidad * item.precio;
+            const subtotal = item.cantidad * item.unidades_por_caja * item.precio;
             total += subtotal;
-            totalCosto += item.cantidad * item.costo;
             const subtotalEl = document.getElementById(`subtotal-${item.temp_id}`);
             if (subtotalEl) {
                 subtotalEl.textContent = formatMoney(subtotal);
+                document.getElementById(`total-unidades-${item.temp_id}`).textContent =
+                    String(item.cantidad * item.unidades_por_caja);
             }
         });
         document.getElementById('totalCotizacionDisplay').textContent = formatMoney(total);
@@ -273,71 +217,106 @@
 
     // --- RENDERIZADO DEL CONTENEDOR DE PRODUCTOS ---
     function renderDetalles() {
-        const container = document.getElementById('detalleCotizacionContainer');
+        const container = document.getElementById('detalleCotizacionFilas');
         let total = 0;
-        let totalCosto = 0;
-        let htmlContent = '';
-
+        container.replaceChildren();
         if (detallesCotizacion.length === 0) {
-            htmlContent = '<div class="alert alert-warning text-center my-3"><i class="fas fa-exclamation-triangle me-2"></i>{{ t("msg_cot_vacia") }}</div>';
-        } else {
-            detallesCotizacion.forEach((item, index) => {
-                const subtotal = item.cantidad * item.precio;
-                total += subtotal;
-                totalCosto += item.cantidad * item.costo;
-
-                htmlContent += `
-                    <div class="detalle-row row align-items-center g-2" id="row-${item.temp_id}">
-                        <div class="col-md-1 col-2 text-center text-muted">
-                            <span class="d-md-none text-muted small d-block fw-normal">#</span>
-                            ${index + 1}
-                        </div>
-                        <div class="col-md-3 col-10 fw-bold text-dark">
-                            <span class="d-md-none text-muted small d-block fw-normal">{{ t('inv_col_nombre') }}:</span>
-                            ${item.nombre}
-                        </div>
-
-                        <div class="col-md-1 col-6">
-                            <span class="d-md-none text-muted small d-block mb-1">Unidad:</span>
-                            <select class="form-select form-select-sm" onchange="updateDetalleUnidad('${item.temp_id}', this.value)">
-                                ${['und', 'caja', 'paquete', 'par'].map(unidad => `<option value="${unidad}" ${item.unidad === unidad ? 'selected' : ''}>${unidad}</option>`).join('')}
-                            </select>
-                        </div>
-
-                        <div class="col-md-1 col-6">
-                            <span class="d-md-none text-muted small d-block mb-1 text-start">{{ t('inv_col_cant') }}:</span>
-                            <input type="number" class="form-control form-control-sm text-center"
-                                   value="${item.cantidad}" min="1"
-                                   oninput="updateDetalleCantidad('${item.temp_id}', this.value)">
-                        </div>
-
-                        <div class="col-md-2 col-6">
-                            <span class="d-md-none text-muted small d-block mb-1">{{ t('inv_col_precio') }} unitario:</span>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text">S/</span>
-                                <input type="number" class="form-control"
-                                       value="${item.precio.toFixed(2)}" step="0.01" min="0.01"
-                                       oninput="updateDetallePrecio('${item.temp_id}', this.value)">
-                            </div>
-                        </div>
-
-                        <div class="col-md-3 col-8 text-md-end fw-bold text-primary mt-2 mt-md-0">
-                            <span class="d-md-none text-muted small d-inline fw-normal me-1">{{ t('col_subtotal') }}:</span>
-                            S/ <span id="subtotal-${item.temp_id}">${formatMoney(subtotal)}</span>
-                        </div>
-
-                        <div class="col-md-1 col-4 text-end mt-2 mt-md-0">
-                            <button type="button" class="btn btn-outline-danger btn-sm"
-                                    onclick="eliminarDetalle('${item.temp_id}')" title="{{ t('btn_eliminar') }}">
-                                <i class="fa fa-trash"></i>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            });
+            const emptyRow = document.createElement('tr');
+            const emptyCell = document.createElement('td');
+            emptyCell.colSpan = 9;
+            emptyCell.className = 'text-center text-muted py-4';
+            emptyCell.textContent = '{{ t("msg_cot_vacia") }}';
+            emptyRow.append(emptyCell);
+            container.append(emptyRow);
         }
 
-        container.innerHTML = htmlContent;
+        detallesCotizacion.forEach((item, index) => {
+            const row = document.createElement('tr');
+            const numberCell = document.createElement('td');
+            numberCell.className = 'text-center';
+            numberCell.textContent = String(index + 1);
+            const nameCell = document.createElement('td');
+            nameCell.className = 'fw-bold text-primary';
+            nameCell.textContent = item.nombre;
+
+            const unitCell = document.createElement('td');
+            const unitSelect = document.createElement('select');
+            unitSelect.className = 'form-select form-select-sm';
+            ['und', 'caja', 'paquete', 'par'].forEach(unit => {
+                const option = document.createElement('option');
+                option.value = unit;
+                option.textContent = unit;
+                unitSelect.append(option);
+            });
+            unitSelect.value = item.unidad || 'und';
+            unitSelect.addEventListener('change', () => { item.unidad = unitSelect.value; });
+            unitCell.append(unitSelect);
+
+            const quantityCell = document.createElement('td');
+            const quantityInput = document.createElement('input');
+            quantityInput.type = 'number';
+            quantityInput.min = '1';
+            quantityInput.value = item.cantidad;
+            quantityInput.className = 'form-control form-control-sm text-center';
+            quantityInput.addEventListener('input', () => {
+                item.cantidad = Math.max(1, parseInt(quantityInput.value, 10) || 1);
+                calcularYRenderizarTotales();
+            });
+            quantityCell.append(quantityInput);
+
+            const unitsPerBoxCell = document.createElement('td');
+            const unitsPerBoxInput = document.createElement('input');
+            unitsPerBoxInput.type = 'number';
+            unitsPerBoxInput.min = '1';
+            unitsPerBoxInput.step = '1';
+            unitsPerBoxInput.value = item.unidades_por_caja;
+            unitsPerBoxInput.className = 'form-control form-control-sm text-center';
+            unitsPerBoxInput.setAttribute('aria-label', 'Unidades por caja');
+            unitsPerBoxInput.addEventListener('input', () => {
+                item.unidades_por_caja = Math.max(1, parseInt(unitsPerBoxInput.value, 10) || 1);
+                calcularYRenderizarTotales();
+            });
+            unitsPerBoxCell.append(unitsPerBoxInput);
+            const totalUnitsCell = document.createElement('td');
+            totalUnitsCell.className = 'text-center';
+            totalUnitsCell.id = `total-unidades-${item.temp_id}`;
+            totalUnitsCell.textContent = String(item.cantidad * item.unidades_por_caja);
+
+            const priceCell = document.createElement('td');
+            const priceInput = document.createElement('input');
+            priceInput.type = 'number';
+            priceInput.min = '0.01';
+            priceInput.step = '0.01';
+            priceInput.value = item.precio.toFixed(2);
+            priceInput.className = 'form-control form-control-sm text-end';
+            priceInput.addEventListener('input', () => {
+                item.precio = Math.max(0.01, parseFloat(priceInput.value) || 0.01);
+                calcularYRenderizarTotales();
+            });
+            priceCell.append(priceInput);
+
+            const subtotal = item.cantidad * item.unidades_por_caja * item.precio;
+            total += subtotal;
+            const subtotalCell = document.createElement('td');
+            subtotalCell.className = 'text-end text-nowrap fw-bold';
+            subtotalCell.innerHTML = `S/ <span id="subtotal-${item.temp_id}">${formatMoney(subtotal)}</span>`;
+
+            const removeCell = document.createElement('td');
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'btn btn-outline-danger btn-sm';
+            removeButton.title = '{{ t("btn_eliminar") }}';
+            removeButton.innerHTML = '<i class="fa fa-trash"></i>';
+            removeButton.addEventListener('click', () => {
+                detallesCotizacion = detallesCotizacion.filter(product => product.temp_id !== item.temp_id);
+                renderDetalles();
+            });
+            removeCell.append(removeButton);
+            row.append(numberCell, nameCell, unitCell, quantityCell, unitsPerBoxCell,
+                totalUnitsCell, priceCell, subtotalCell, removeCell);
+            container.append(row);
+        });
+
         document.getElementById('totalCotizacionDisplay').textContent = formatMoney(total);
     }
 
@@ -347,12 +326,13 @@
         const selectedOption = select.options[select.selectedIndex];
         const productoId = selectedOption.value;
         const nombre = selectedOption.getAttribute('data-nombre');
-        const cantidad = parseInt(document.getElementById('cantidad_input').value);
+        const cantidad = parseInt(document.getElementById('cantidad_input').value, 10);
         const precio = parseFloat(document.getElementById('precio_input').value);
         const costo = parseFloat(document.getElementById('costo_input').value) || 0;
+        const unidadesPorCaja = Math.max(1, parseInt(selectedOption.dataset.unidadesPorCaja, 10) || 1);
 
         if (!productoId || isNaN(cantidad) || cantidad <= 0 || isNaN(precio)) {
-            alert('{{ t("msg_datos_inv") }}'); 
+            alert('{{ t("msg_datos_inv") }}');
             return;
         }
 
@@ -368,6 +348,7 @@
                 cantidad: cantidad,
                 precio: precio,
                 costo: costo,
+                unidades_por_caja: unidadesPorCaja,
                 unidad: 'und'
             });
         }
@@ -451,7 +432,8 @@
             cantidad: item.cantidad,
             precio: item.precio,
             costo: item.costo,
-            unidad: item.unidad
+            unidad: item.unidad,
+            unidades_por_caja: item.unidades_por_caja
         }));
 
         document.getElementById('productos_seleccionados').value = JSON.stringify(detallesFinales);

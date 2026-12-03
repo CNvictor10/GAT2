@@ -1,6 +1,6 @@
 """Rutas de quotes."""
 
-from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 import datetime
 import flask_login
 import io
@@ -17,9 +17,13 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 from werkzeug.utils import secure_filename
 from xml.sax.saxutils import escape as xml_escape
 
-from database import crear_conexion, registrar_pago_cotizacion
+from database import (
+    asegurar_columna_unidades_detalle_cotizacion,
+    crear_conexion,
+    registrar_pago_cotizacion,
+)
 from database.inventory import obtener_inventario_desde_bd
-from backend.routes.auth import role_required, admin_required
+from backend.routes.auth import role_required
 
 bp = Blueprint('quotes', __name__)
 
@@ -359,7 +363,10 @@ def imprimir_reporte_pagos_dia():
 def nueva_cotizacion():
     def mostrar_formulario(datos=None, productos_iniciales=None):
         inventario = obtener_inventario_desde_bd()
-        productos_inventario = [(p['id'], p['nombre'], p['precio_unitario']) for p in inventario]
+        productos_inventario = [
+            (p['id'], p['nombre'], p['precio_unitario'], max(1, int(p.get('unidades_por_caja') or 1)))
+            for p in inventario
+        ]
         conn_formulario = crear_conexion()
         razones = conn_formulario.execute(
             'SELECT id, nombre, ruc FROM razones_sociales WHERE activa=1 ORDER BY nombre COLLATE NOCASE'
@@ -396,11 +403,9 @@ def nueva_cotizacion():
             campo: request.form.get(campo, '')
             for campo in ('razon_social_id', 'cliente_nombre', 'cliente_celular', 'cliente_direccion', 'cliente_ruc', 'fecha', 'vendedor_nombre')
         }
-        es_administrador = flask_login.current_user.rol == 'admin'
         datos_formulario['vendedor_nombre'] = (
             datos_formulario['vendedor_nombre'].strip()[:120]
-            if es_administrador and datos_formulario['vendedor_nombre'].strip()
-            else flask_login.current_user.nombre
+            or flask_login.current_user.nombre
         )
         try:
             productos_iniciales = json.loads(request.form.get('productos_seleccionados', '[]'))
@@ -410,6 +415,7 @@ def nueva_cotizacion():
             productos_iniciales = []
 
         conn = crear_conexion()
+        asegurar_columna_unidades_detalle_cotizacion(conn)
         cursor = conn.cursor()
         try:
             fecha_elegida = datetime.datetime.strptime(datos_formulario.get('fecha', ''), '%Y-%m-%d').date()
@@ -456,15 +462,26 @@ def nueva_cotizacion():
                 if unidad not in ('caja', 'und', 'paquete', 'par'):
                     raise Exception('Selecciona una unidad válida para cada producto.')
                 
-                if estado in ('Aprobada', 'Pagada') and int(p['cantidad']) > stock_actual:
+                try:
+                    unidades_por_caja_recibidas = p.get('unidades_por_caja')
+                    if unidades_por_caja_recibidas in (None, ''):
+                        unidades_por_caja_recibidas = producto.get('unidades_por_caja') or 1
+                    unidades_por_caja = int(unidades_por_caja_recibidas)
+                except (TypeError, ValueError):
+                    raise ValueError(f'Ingresa un número válido de unidades por caja para {p_nombre}.')
+                if unidades_por_caja < 1:
+                    raise ValueError(f'Las unidades por caja de {p_nombre} deben ser al menos 1.')
+                total_unidades = int(p['cantidad']) * unidades_por_caja
+                if estado in ('Aprobada', 'Pagada') and total_unidades > stock_actual:
                     raise Exception(f"Stock insuficiente: {p_nombre}")
                 
-                sub = float(p['precio']) * int(p['cantidad'])
+                sub = float(p['precio']) * total_unidades
                 total += sub
                 items_listos.append({
                     'id': pid, 
                     'cant': int(p['cantidad']), 
                     'unidad': unidad,
+                    'unidades_por_caja': unidades_por_caja,
                     'precio': float(p['precio']), 
                     'costo': costo_adq or 0
                 })
@@ -497,12 +514,13 @@ def nueva_cotizacion():
             costo_total = 0
             for it in items_listos:
                 cursor.execute(
-                    "INSERT INTO cotizacion_detalles (cotizacion_id, producto_id, cantidad, descripcion, precio_unitario_cotizado, costo_unitario, unidad) VALUES (?,?,?,?,?,?,?)",
-                    (cot_id, it['id'], it['cant'], '', it['precio'], it['costo'], it['unidad']))
+                    "INSERT INTO cotizacion_detalles (cotizacion_id, producto_id, cantidad, descripcion, precio_unitario_cotizado, costo_unitario, unidad, unidades_por_caja) VALUES (?,?,?,?,?,?,?,?)",
+                    (cot_id, it['id'], it['cant'], '', it['precio'], it['costo'], it['unidad'], it['unidades_por_caja']))
                 
                 if estado in ('Aprobada', 'Pagada'):
-                    cursor.execute("UPDATE inventario SET cantidad = cantidad - ? WHERE id = ?", (it['cant'], it['id']))
-                    costo_total += it['costo'] * it['cant']
+                    unidades_totales = it['cant'] * it['unidades_por_caja']
+                    cursor.execute("UPDATE inventario SET cantidad = cantidad - ? WHERE id = ?", (unidades_totales, it['id']))
+                    costo_total += it['costo'] * unidades_totales
 
             if estado in ('Aprobada', 'Pagada'):
                 cursor.execute(
@@ -525,6 +543,7 @@ def nueva_cotizacion():
 @role_required('ventas')
 def detalle_cotizacion(id):
     conn = crear_conexion()
+    asegurar_columna_unidades_detalle_cotizacion(conn)
     cursor = conn.cursor()
     cursor.execute('''SELECT c.id, c.cliente_nombre, c.cliente_celular, c.cliente_email, c.cliente_ruc, 
                       c.fecha, c.total, c.estado, u.nombre, c.tipo_pago,
@@ -557,7 +576,8 @@ def detalle_cotizacion(id):
     cursor.execute('''
         SELECT cd.cantidad, cd.producto_id, cd.precio_unitario_cotizado,
                COALESCE(i.nombre, 'Producto #' || cd.producto_id),
-               COALESCE(cd.costo_unitario, i.costo_adquisicion, 0), COALESCE(cd.unidad, 'und')
+               COALESCE(cd.costo_unitario, i.costo_adquisicion, 0), COALESCE(cd.unidad, 'und'),
+               COALESCE(NULLIF(cd.unidades_por_caja, 0), 1)
         FROM cotizacion_detalles cd
         LEFT JOIN inventario i ON cd.producto_id = i.id
         WHERE cd.cotizacion_id = ?
@@ -572,7 +592,8 @@ def detalle_cotizacion(id):
             'nombre': item[3],
             'precio': item[2],
             'costo': item[4] or 0,
-            'unidad': item[5] or 'und'
+            'unidad': item[5] or 'und',
+            'unidades_por_caja': item[6] or 1,
         })
 
     razones = conn.execute(
@@ -582,7 +603,11 @@ def detalle_cotizacion(id):
     vendedores_sugeridos = _vendedores_sugeridos(conn)
     inventario = obtener_inventario_desde_bd()
     productos_inventario = [
-        (p['id'], p['nombre'], p['precio_unitario'], p.get('costo_adquisicion', 0))
+        (
+            p['id'], p['nombre'], p['precio_unitario'],
+            p.get('costo_adquisicion', 0),
+            max(1, int(p.get('unidades_por_caja') or 1)),
+        )
         for p in inventario
     ]
     conn.close()
@@ -598,6 +623,7 @@ def detalle_cotizacion(id):
 @role_required('ventas')
 def editar_cotizacion(id):
     conn = crear_conexion()
+    asegurar_columna_unidades_detalle_cotizacion(conn)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
@@ -614,8 +640,6 @@ def editar_cotizacion(id):
     estado_anterior = row_ant['estado']
     accion_vendedor = request.form.get('accion')
     if request.method == 'POST' and accion_vendedor in ('actualizar_vendedor', 'actualizar_vendedor_pdf'):
-        if flask_login.current_user.rol != 'admin':
-            abort(403)
         vendedor_nombre = request.form.get('vendedor_nombre', '').strip()[:120]
         if not vendedor_nombre:
             flash('Ingresa el nombre del vendedor.', 'danger')
@@ -648,11 +672,11 @@ def editar_cotizacion(id):
     if request.method == 'POST':
         try:
             cliente = request.form['cliente_nombre']
-            if flask_login.current_user.rol == 'admin':
-                vendedor_nombre = request.form.get('vendedor_nombre', '').strip()[:120]
-                vendedor_nombre = vendedor_nombre or row_ant['vendedor_nombre'] or flask_login.current_user.nombre
-            else:
-                vendedor_nombre = row_ant['vendedor_nombre'] or flask_login.current_user.nombre
+            vendedor_nombre = (
+                request.form.get('vendedor_nombre', '').strip()[:120]
+                or row_ant['vendedor_nombre']
+                or flask_login.current_user.nombre
+            )
             celular = request.form.get('cliente_celular')
             direccion = request.form.get('cliente_direccion', '').strip()
             ruc = request.form.get('cliente_ruc')
@@ -707,18 +731,27 @@ def editar_cotizacion(id):
                 if unidad not in ('caja', 'und', 'paquete', 'par'):
                     raise Exception('Selecciona una unidad válida para cada producto.')
 
-                total_venta += precio * cant
+                unidades_por_caja_recibidas = p.get('unidades_por_caja')
+                if unidades_por_caja_recibidas in (None, ''):
+                    unidades_por_caja_recibidas = (
+                        dict_stock.get(pid, {}).get('unidades_por_caja') or 1
+                    )
+                unidades_por_caja = int(unidades_por_caja_recibidas)
+                if unidades_por_caja < 1:
+                    raise ValueError('Las unidades por caja deben ser al menos 1.')
+                total_unidades = cant * unidades_por_caja
+                total_venta += precio * total_unidades
 
                 cursor.execute("""
-                    INSERT INTO cotizacion_detalles (cotizacion_id, producto_id, cantidad, descripcion, precio_unitario_cotizado, costo_unitario, unidad)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, (id, pid, cant, '', precio, costo_unit, unidad))
+                    INSERT INTO cotizacion_detalles (cotizacion_id, producto_id, cantidad, descripcion, precio_unitario_cotizado, costo_unitario, unidad, unidades_por_caja)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (id, pid, cant, '', precio, costo_unit, unidad, unidades_por_caja))
 
             cursor.execute("UPDATE cotizaciones SET total=? WHERE id=?", (total_venta, id))
 
             conn.commit()
             flash('Cotización actualizada correctamente.', 'success')
-            if request.form.get('accion') == 'guardar_pdf' and flask_login.current_user.rol == 'admin':
+            if request.form.get('accion') == 'guardar_pdf':
                 return redirect(url_for('quotes.exportar_cotizacion_pdf', id=id))
             return redirect(url_for('quotes.detalle_cotizacion', id=id, guardado=1))
             
@@ -750,7 +783,8 @@ def editar_cotizacion(id):
     cursor.execute('''
         SELECT cd.producto_id, cd.cantidad, cd.precio_unitario_cotizado,
                COALESCE(i.nombre, 'Producto #' || cd.producto_id),
-               COALESCE(cd.costo_unitario, i.costo_adquisicion, 0), COALESCE(cd.unidad, 'und')
+               COALESCE(cd.costo_unitario, i.costo_adquisicion, 0), COALESCE(cd.unidad, 'und'),
+               COALESCE(NULLIF(cd.unidades_por_caja, 0), 1)
         FROM cotizacion_detalles cd
         LEFT JOIN inventario i ON cd.producto_id = i.id
         WHERE cd.cotizacion_id = ?
@@ -765,11 +799,15 @@ def editar_cotizacion(id):
             'cantidad': item[1],
             'precio_unitario_cotizado': item[2],
             'costo_unitario': item[4],
-            'unidad': item[5] or 'und'
+            'unidad': item[5] or 'und',
+            'unidades_por_caja': item[6] or 1
         })
     
     inventario = obtener_inventario_desde_bd()
-    productos_inventario = [(p['id'], p['nombre'], p['precio_unitario'], p.get('costo_adquisicion', 0)) for p in inventario]
+    productos_inventario = [
+        (p['id'], p['nombre'], p['precio_unitario'], p.get('costo_adquisicion', 0), max(1, int(p.get('unidades_por_caja') or 1)))
+        for p in inventario
+    ]
     
     conn.close()
     return render_template('cotizaciones/editar.html', 
@@ -780,7 +818,7 @@ def editar_cotizacion(id):
                          vendedores_sugeridos=vendedores_sugeridos)
 
 @bp.route('/cotizaciones/eliminar/<int:id>', methods=['POST'])
-@admin_required
+@role_required('ventas')
 def eliminar_cotizacion(id):
     conn = crear_conexion()
     cursor = conn.cursor()
@@ -790,9 +828,9 @@ def eliminar_cotizacion(id):
         conn.execute("BEGIN TRANSACTION;")
         
         if est in ('Aprobada', 'Pagada', 'Parcial'):
-            cursor.execute("SELECT producto_id, cantidad FROM cotizacion_detalles WHERE cotizacion_id=?", (id,))
-            for pid, cant in cursor.fetchall():
-                cursor.execute("UPDATE inventario SET cantidad = cantidad + ? WHERE id = ?", (cant, pid))
+            cursor.execute("SELECT producto_id, cantidad, COALESCE(NULLIF(unidades_por_caja, 0), 1) FROM cotizacion_detalles WHERE cotizacion_id=?", (id,))
+            for pid, cant, unidades_por_caja in cursor.fetchall():
+                cursor.execute("UPDATE inventario SET cantidad = cantidad + ? WHERE id = ?", (cant * unidades_por_caja, pid))
         
         cursor.execute("DELETE FROM movimientos_caja WHERE cotizacion_id=?", (id,))
         cursor.execute("DELETE FROM cotizacion_detalles WHERE cotizacion_id=?", (id,))
@@ -848,9 +886,10 @@ def rechazar_cotizacion(id):
     return redirect(url_for('quotes.listar_pagos'))
 
 @bp.route('/cotizaciones/exportar_pdf/<int:id>')
-@admin_required
+@role_required('ventas')
 def exportar_cotizacion_pdf(id):
     conn = crear_conexion()
+    asegurar_columna_unidades_detalle_cotizacion(conn)
     cursor = conn.cursor()
     
     cursor.execute('''SELECT c.id, c.cliente_nombre, c.cliente_celular, c.cliente_email, c.cliente_ruc, 
@@ -900,7 +939,8 @@ def exportar_cotizacion_pdf(id):
 
     cursor.execute('''
         SELECT cd.cantidad, cd.producto_id, cd.precio_unitario_cotizado,
-               COALESCE(i.nombre, 'Producto #' || cd.producto_id), COALESCE(cd.unidad, 'und')
+               COALESCE(i.nombre, 'Producto #' || cd.producto_id), COALESCE(cd.unidad, 'und'),
+               COALESCE(NULLIF(cd.unidades_por_caja, 0), 1)
         FROM cotizacion_detalles cd
         LEFT JOIN inventario i ON cd.producto_id = i.id
         WHERE cd.cotizacion_id = ?
@@ -914,20 +954,30 @@ def exportar_cotizacion_pdf(id):
             'cantidad': item[0],
             'nombre': item[3],
             'precio': item[2],
-            'unidad': item[4] or 'und'
+            'unidad': item[4] or 'und',
+            'unidades_por_caja': item[5] or 1
         })
+
+    total_pdf = sum(
+        int(item['cantidad']) * max(1, int(item['unidades_por_caja'] or 1))
+        * float(item['precio'] or 0)
+        for item in detalles
+    )
 
     try:
         buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=letter, leftMargin=50, rightMargin=50, topMargin=20, bottomMargin=30)
+        doc = SimpleDocTemplate(buffer, pagesize=letter, leftMargin=30, rightMargin=30, topMargin=20, bottomMargin=30)
         story = []
         styles = getSampleStyleSheet()
         styles.add(ParagraphStyle(name='TableData', fontName='Helvetica-Bold', fontSize=12, leading=15))
+        styles.add(ParagraphStyle(name='QuoteProductCell', fontName='Helvetica-Bold', fontSize=10, leading=12))
+        styles.add(ParagraphStyle(name='QuoteTableHead', fontName='Helvetica-Bold', fontSize=10, leading=12,
+                                  alignment=TA_CENTER, textColor=colors.white))
         styles.add(ParagraphStyle(name='QuoteInfo', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=13, leading=17))
         styles.add(ParagraphStyle(name='CompanyInfo', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=12, leading=15, alignment=TA_CENTER))
         styles.add(ParagraphStyle(name='VendorInfo', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=13, leading=16))
-        styles.add(ParagraphStyle(name='QuoteTotal', parent=styles['Normal'], fontSize=14, leading=17,
-                                  alignment=TA_RIGHT, fontName='Helvetica-Bold'))
+        styles.add(ParagraphStyle(name='QuoteSummaryTotal', fontName='Helvetica-Bold', fontSize=14, leading=17,
+                                  alignment=TA_RIGHT))
         styles.add(ParagraphStyle(name='MediosPagoHeader', fontName='Helvetica-Bold', fontSize=12, leading=15, alignment=TA_RIGHT))
         nombre_empresa = cotizacion['razon_social_nombre']
         nombre_empresa_upper = nombre_empresa.upper()
@@ -956,15 +1006,12 @@ def exportar_cotizacion_pdf(id):
         def dato_pdf(texto):
             return f'<font color="#000000">{xml_escape(str(texto or ""))}</font>'
 
-        if 'DINGFENG' in nombre_empresa_upper:
-            ancho_nombre = pdfmetrics.stringWidth(nombre_empresa, 'Helvetica-Bold', 11)
-            tamano_nombre = min(11, 178 * 11 / max(ancho_nombre, 1))
-            nombre_empresa_pdf = (
-                f'<font color="{color_empresa_hex}" size="{tamano_nombre:.2f}">'
-                f'<b>{xml_escape(nombre_empresa)}</b></font>'
-            )
-        else:
-            nombre_empresa_pdf = etiqueta_pdf(xml_escape(nombre_empresa))
+        ancho_nombre_empresa = pdfmetrics.stringWidth(nombre_empresa, 'Helvetica-Bold', 12)
+        tamano_nombre_empresa = min(12, 12 * 250 / max(ancho_nombre_empresa, 1))
+        nombre_empresa_pdf = (
+            f'<font color="{color_empresa_hex}" size="{tamano_nombre_empresa:.2f}">'
+            f'<b>{xml_escape(nombre_empresa)}</b></font>'
+        )
 
         datos_empresa = [nombre_empresa_pdf]
         es_empresa_gat = 'DINGFENG' in nombre_empresa_upper or 'WANGNUKE' in nombre_empresa_upper
@@ -993,13 +1040,15 @@ def exportar_cotizacion_pdf(id):
         else:
             medios_pago = Spacer(1, 1)
 
-        header_table = Table([[logo, info_empresa, medios_pago]], colWidths=[160, 190, 150])
+        header_table = Table([[logo, info_empresa, medios_pago]], colWidths=[150, 250, 150])
         header_table.setStyle(TableStyle([
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('ALIGN', (0, 0), (1, 0), 'CENTER'),
             ('ALIGN', (2, 0), (2, 0), 'RIGHT'),
             ('LEFTPADDING', (0, 0), (0, 0), 0),
             ('RIGHTPADDING', (0, 0), (0, 0), 0),
+            ('LEFTPADDING', (1, 0), (1, 0), 0),
+            ('RIGHTPADDING', (1, 0), (1, 0), 0),
             ('TOPPADDING', (0, 0), (-1, -1), 0),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
         ]))
@@ -1030,66 +1079,87 @@ def exportar_cotizacion_pdf(id):
         story.append(Paragraph(info_line, styles['QuoteInfo']))
         story.append(Spacer(1, 5))
 
-        data = [['#', 'Producto', 'Unidad', 'Cant', 'P. Unit', 'Subtotal']]
-        total_acumulado = 0
+        encabezados_detalle = [
+            '#', 'Producto', 'Unidad', 'Cant.', 'Und. x caja', 'Total und.', 'P. unit.', 'Subtotal'
+        ]
+        data = [[Paragraph(texto, styles['QuoteTableHead']) for texto in encabezados_detalle]]
 
         if not detalles:
-            data.append(['', '⚠️ No hay productos en esta cotización', '', '', '', ''])
+            data.append([
+                '', Paragraph('No hay productos en esta cotización', styles['QuoteProductCell']),
+                '', '', '', '', '', ''
+            ])
         else:
             for i, item in enumerate(detalles, 1):
-                cant = item['cantidad']
+                cant = int(item['cantidad'])
                 nombre = item['nombre']
-                precio = item['precio']
-                subtotal = cant * precio
-                total_acumulado += subtotal
+                precio = float(item['precio'] or 0)
+                unidades_por_caja = max(1, int(item.get('unidades_por_caja') or 1))
+                total_unidades = cant * unidades_por_caja
+                subtotal = total_unidades * precio
                 data.append([
                     str(i),
-                    Paragraph(f"<b>{xml_escape(str(nombre))}</b>", styles['TableData']),
+                    Paragraph(f"<b>{xml_escape(str(nombre))}</b>", styles['QuoteProductCell']),
                     item.get('unidad') or 'und',
                     str(cant),
+                    str(unidades_por_caja),
+                    str(total_unidades),
                     f"S/ {precio:,.2f}",
-                    f"S/ {subtotal:,.2f}"
+                    f"S/ {subtotal:,.2f}",
                 ])
 
-        table = Table(data, colWidths=[30, 150, 55, 40, 85, 130])
+        anchos_columnas = [25, 169, 54, 40, 65, 66, 65, 68]
+        table = Table(data, colWidths=anchos_columnas, repeatRows=1)
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), color_empresa),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTSIZE', (0, 0), (-1, -1), 12),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
             ('FONTNAME', (0, 0), (-1, -1), 'Helvetica-Bold'),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('GRID', (0, 0), (-1, -1), 1, colors.HexColor('#bdc3c7'))
+            ('ALIGN', (0, 0), (0, -1), 'CENTER'),
+            ('ALIGN', (2, 1), (5, -1), 'CENTER'),
+            ('ALIGN', (6, 1), (-1, -1), 'RIGHT'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#d6dbe3')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f6f8fb')]),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
         ]))
         story.append(table)
         story.append(Spacer(1, 12))
 
-        total_display = total_acumulado if detalles else 0
-        total_table = Table(
+        vendedor_table = Table(
             [[
                 Paragraph(f"{etiqueta_pdf('Vendedor:')} {vendedor_texto}", styles['VendorInfo']),
-                Paragraph(f"TOTAL: S/ {total_display:,.2f}", styles['QuoteTotal']),
+                Paragraph(f"TOTAL: S/ {total_pdf:,.2f}", styles['QuoteSummaryTotal']),
             ]],
-            colWidths=[330, 160]
+            colWidths=[doc.width * 0.68, doc.width * 0.32]
         )
-        total_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (0, 0), 'LEFT'),
-            ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+        vendedor_table.setStyle(TableStyle([
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#bdc3c7')),
+            ('LINEBEFORE', (1, 0), (1, 0), 0.5, colors.HexColor('#d6dbe3')),
+            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f6f8fb')),
             ('LEFTPADDING', (0, 0), (-1, -1), 6),
             ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
         ]))
-        story.append(total_table)
+        story.append(vendedor_table)
 
         doc.build(story)
         buffer.seek(0)
-        return send_file(
+        response = send_file(
             buffer,
             mimetype='application/pdf',
             as_attachment=False,
             download_name=f'{secure_filename(cotizacion["cliente_nombre"]) or "Cliente"}.pdf'
         )
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        return response
     except Exception as e:
         flash(f'Error al generar PDF: {e}', 'danger')
         return redirect(url_for('quotes.listar_cotizaciones'))

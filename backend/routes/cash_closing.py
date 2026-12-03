@@ -1,16 +1,48 @@
 """Rutas de cash closing."""
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 import datetime
 import flask_login
 import io
 import json
 import os
 import sqlite3
+from decimal import Decimal, InvalidOperation
 # Blueprint registration is centralized in backend.routes.
-from database import crear_cierre_caja, crear_conexion, obtener_ventas_aprobadas_para_cierre
+from database import (
+    crear_cierre_caja,
+    crear_conexion,
+    eliminar_venta_manual_caja,
+    guardar_configuracion_cierre_caja,
+    guardar_venta_manual_caja,
+    incluir_ventas_manuales_en_resumen,
+    obtener_configuracion_cierre_caja,
+    obtener_ventas_manuales_caja,
+    obtener_ventas_aprobadas_para_cierre,
+)
 
 from backend.routes.auth import role_required
+from backend.cash_closing_scheduler import procesar_cierres_automaticos
+
+
+def _leer_monto_no_negativo(valor, nombre):
+    try:
+        monto = Decimal(str(valor))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f'El valor de {nombre} no es válido.')
+    if not monto.is_finite() or monto < 0:
+        raise ValueError(f'El valor de {nombre} debe ser un monto no negativo.')
+    return float(monto.quantize(Decimal('0.01')))
+
+
+def _fecha_operativa_solicitada(valor):
+    try:
+        fecha_operativa = datetime.date.fromisoformat(str(valor or ''))
+    except ValueError as error:
+        raise ValueError('La fecha operativa no es válida.') from error
+    if fecha_operativa > datetime.date.today():
+        raise ValueError('No se pueden registrar movimientos para una fecha futura.')
+    return fecha_operativa.isoformat()
 
 def obtener_cotizaciones_del_dia(conn, fecha_operativa):
     cursor = conn.cursor()
@@ -67,6 +99,14 @@ bp = Blueprint('cash_closing', __name__)
 @bp.route('/cierre_caja', methods=['GET', 'POST'])
 @role_required('caja')
 def cierre_caja():
+    try:
+        procesar_cierres_automaticos(
+            admin_principal_id=current_app.config.get('ADMIN_PRINCIPAL_ID', 1)
+        )
+    except Exception:
+        current_app.logger.exception('No se pudieron recuperar los cierres automáticos pendientes.')
+        flash('No se pudieron procesar los cierres automáticos pendientes. Revisa el registro del servidor.', 'danger')
+
     hoy = datetime.date.today()
     conn = crear_conexion()
     fecha_solicitada = request.values.get('fecha', '').strip()
@@ -78,9 +118,11 @@ def cierre_caja():
     else:
         fecha_operativa = hoy
 
-    cierre_ya_registrado = conn.execute(
-        "SELECT 1 FROM cierres_caja WHERE fecha_operativa=?", (fecha_operativa.isoformat(),)
-    ).fetchone() is not None
+    cierre_actual = conn.execute(
+        "SELECT automatico FROM cierres_caja WHERE fecha_operativa=?",
+        (fecha_operativa.isoformat(),),
+    ).fetchone()
+    cierre_ya_registrado = cierre_actual is not None
 
     fechas_pendientes = [
         r[0] for r in conn.execute(
@@ -130,7 +172,8 @@ def cierre_caja():
     ganancia = datos['total_ventas'] - datos['costo_total_cierre']
     conn = crear_conexion()
     cierres_recientes = conn.execute("""
-        SELECT c.id, c.fecha, c.fecha_operativa, c.total_ventas, c.diferencia, u.nombre
+        SELECT c.id, c.fecha, c.fecha_operativa, c.total_ventas, c.diferencia,
+               c.automatico, u.nombre
         FROM cierres_caja c JOIN usuarios u ON u.id=c.usuario_id
         ORDER BY c.fecha_operativa DESC, c.fecha DESC
     """).fetchall()
@@ -144,6 +187,8 @@ def cierre_caja():
             cierre['fecha'] = fecha_op
         cierre['cotizaciones_dia'] = obtener_cotizaciones_del_dia(conn, fecha_op)
     conn.close()
+    ventas_manuales = obtener_ventas_manuales_caja(fecha_objetivo)
+    configuracion_cierre = obtener_configuracion_cierre_caja(fecha_objetivo)
 
     return render_template('cierre_caja/cierre.html',
                            total_ventas=datos['total_ventas'],
@@ -158,7 +203,61 @@ def cierre_caja():
                            segundos_hasta_cambio=segundos_hasta_cambio,
                            fechas_pendientes=fechas_pendientes,
                            cierre_pendiente=fecha_operativa < hoy,
-                           cierre_ya_registrado=cierre_ya_registrado)
+                           cierre_ya_registrado=cierre_ya_registrado,
+                           cierre_automatico=bool(cierre_actual['automatico']) if cierre_actual else False,
+                           ventas_manuales=ventas_manuales,
+                           configuracion_cierre=configuracion_cierre)
+
+
+@bp.route('/cierre_caja/configuracion', methods=['POST'])
+@role_required('caja')
+def guardar_configuracion_cierre():
+    try:
+        datos = request.get_json(silent=True) or request.form
+        fecha_operativa = _fecha_operativa_solicitada(datos.get('fecha_operativa'))
+        montos = (
+            _leer_monto_no_negativo(datos.get('monto_apertura'), 'monto inicial'),
+            _leer_monto_no_negativo(datos.get('ingresos_extra'), 'ingresos extra'),
+            _leer_monto_no_negativo(datos.get('egresos'), 'egresos'),
+        )
+    except ValueError as error:
+        return jsonify({'success': False, 'message': str(error)}), 400
+    resultado = guardar_configuracion_cierre_caja(
+        fecha_operativa,
+        flask_login.current_user.id,
+        *montos,
+    )
+    return jsonify(resultado), 200 if resultado['success'] else 409
+
+
+@bp.route('/cierre_caja/ventas-manuales', methods=['POST'])
+@role_required('caja')
+def registrar_venta_manual_caja():
+    try:
+        datos = request.get_json(silent=True) or request.form
+        fecha_operativa = _fecha_operativa_solicitada(datos.get('fecha_operativa'))
+        monto = _leer_monto_no_negativo(datos.get('monto'), 'venta')
+        if monto <= 0:
+            raise ValueError('El monto de la venta debe ser mayor que cero.')
+        tipo_pago = str(datos.get('tipo_pago') or '').strip()
+        if tipo_pago not in {'Efectivo', 'Tarjeta', 'Yape', 'Plin', 'Transferencia'}:
+            raise ValueError('Selecciona un medio de pago válido.')
+    except ValueError as error:
+        return jsonify({'success': False, 'message': str(error)}), 400
+    resultado = guardar_venta_manual_caja(
+        fecha_operativa,
+        flask_login.current_user.id,
+        monto,
+        tipo_pago,
+    )
+    return jsonify(resultado), 201 if resultado['success'] else 409
+
+
+@bp.route('/cierre_caja/ventas-manuales/<string:venta_id>', methods=['DELETE'])
+@role_required('caja')
+def quitar_venta_manual_caja(venta_id):
+    resultado = eliminar_venta_manual_caja(venta_id)
+    return jsonify(resultado), 200 if resultado['success'] else 409
 
 @bp.route('/cierre_caja/historial')
 @role_required('caja')
@@ -192,7 +291,11 @@ def editar_cierre_caja(id):
 
             inicio = f'{fecha_objetivo} 00:00:00'
             fin = f'{fecha_objetivo} 23:59:59'
-            datos = obtener_ventas_aprobadas_para_cierre(inicio, fin)
+            datos = incluir_ventas_manuales_en_resumen(
+                obtener_ventas_aprobadas_para_cierre(inicio, fin),
+                inicio,
+                fin,
+            )
             efectivo_ventas = datos['desglose_pagos'].get('Efectivo', 0.0)
             otros_medios_teoricos = datos['total_ventas'] - efectivo_ventas
             efectivo_teorico = apertura + efectivo_ventas + ingresos_extra - egresos
@@ -359,6 +462,7 @@ def exportar_detalle_cierre_pdf(cierre_id):
         fecha_legible = fecha_operativa
     cotizaciones = obtener_cotizaciones_del_dia(conn, fecha_operativa)
     conn.close()
+    ventas_manuales = obtener_ventas_manuales_caja(fecha_operativa)
 
     pdf = io.BytesIO()
     try:
@@ -417,7 +521,8 @@ def exportar_detalle_cierre_pdf(cierre_id):
             Paragraph(f'REPORTE DIARIO DE CIERRE DE CAJA #{cierre_id}', title_style),
             Spacer(1, 4),
             Paragraph(
-                f'Fecha: {safe_text(fecha_legible)} · {len(cotizaciones)} cotización(es) con cobros',
+                f'Fecha: {safe_text(fecha_legible)} · {len(cotizaciones)} cotización(es) y '
+                f'{len(ventas_manuales)} venta(s) manual(es)',
                 meta_style,
             ),
             Spacer(1, 12),
@@ -449,10 +554,29 @@ def exportar_detalle_cierre_pdf(cierre_id):
                 Paragraph(estado, cell_style),
             ])
 
-        if not cotizaciones:
+        for venta in ventas_manuales:
+            hora_venta = str(venta.get('fecha') or '').split(' ')[-1][:5]
+            pago_manual = (
+                f"<font color='{payment_color(venta.get('tipo_pago'))}'><b>"
+                f"{safe_text(venta.get('tipo_pago') or 'No especificado')}</b></font>: "
+                f"{money(venta.get('monto'))} ({safe_text(hora_venta)})"
+            )
+            rows.append([
+                Paragraph('Venta manual', cell_style),
+                Paragraph('Registro manual', cell_style),
+                Paragraph(pago_manual, cell_style),
+                Paragraph('-', center_style),
+                Paragraph(money(venta.get('monto')), right_style),
+                Paragraph('Venta manual', cell_style),
+            ])
+
+        if not cotizaciones and not ventas_manuales:
             rows.append([Paragraph('No hubo cotizaciones cobradas durante este día.', center_style)] + [''] * 5)
 
-        total_cobrado_dia = sum(float(cot.get('total_pagado_dia') or 0) for cot in cotizaciones)
+        total_cobrado_dia = (
+            sum(float(cot.get('total_pagado_dia') or 0) for cot in cotizaciones)
+            + sum(float(venta.get('monto') or 0) for venta in ventas_manuales)
+        )
         table = Table(rows, colWidths=[105, 175, 175, 90, 90, 95], repeatRows=1, hAlign='LEFT')
         table_commands = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17365d')),
@@ -464,7 +588,7 @@ def exportar_detalle_cierre_pdf(cierre_id):
             ('TOPPADDING', (0, 0), (-1, -1), 7),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
         ]
-        if not cotizaciones:
+        if not cotizaciones and not ventas_manuales:
             table_commands.append(('SPAN', (0, 1), (-1, 1)))
         table.setStyle(TableStyle(table_commands))
         total_table = Table(

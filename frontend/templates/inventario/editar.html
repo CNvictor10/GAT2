@@ -25,6 +25,7 @@
             <div class="row g-3">
                 <div class="col-sm-6"><label class="form-label" for="cantidad">Existencias <span class="text-danger">*</span></label><div class="input-group"><input type="number" class="form-control" id="cantidad" name="cantidad" min="0" value="{{ producto['cantidad'] }}" required><span class="input-group-text">unid.</span></div></div>
                 <div class="col-sm-6"><label class="form-label" for="umbral_stock">Avisar cuando queden <span class="text-danger">*</span></label><div class="input-group"><input type="number" class="form-control" id="umbral_stock" name="umbral_stock" min="0" value="{{ producto['umbral_stock'] }}" required><span class="input-group-text">unid.</span></div></div>
+                <div class="col-sm-6"><label class="form-label" for="unidades_por_caja">Unidades por caja o empaque <span class="text-danger">*</span></label><div class="input-group"><input type="number" class="form-control" id="unidades_por_caja" name="unidades_por_caja" min="1" value="{{ producto['unidades_por_caja'] or 1 }}" required><span class="input-group-text">unid.</span></div><div class="product-editor__hint mt-1">Para productos sueltos, ingresa 1.</div></div>
             </div><div class="product-editor__hint mt-2">Se mostrará una alerta cuando el stock llegue al mínimo indicado.</div>
         </section>
         <section class="product-editor__section">

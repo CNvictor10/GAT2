@@ -58,36 +58,21 @@ def admin_required(view):
 
 
 def role_required(*roles):
-    """Permite al administrador todo y limita cada trabajador a su área."""
+    """Permite a cualquier usuario autenticado entrar a los módulos operativos."""
     from functools import wraps
 
     def decorator(view):
         @wraps(view)
         @flask_login.login_required
         def wrapped(*args, **kwargs):
-            rol = getattr(flask_login.current_user, 'rol', None)
-            es_administrador = (
-                rol == 'admin'
-                and str(getattr(flask_login.current_user, 'id', ''))
-                == str(current_app.config.get('ADMIN_PRINCIPAL_ID', 1))
-            )
-            if not es_administrador and rol not in roles:
-                abort(403)
             return view(*args, **kwargs)
         return wrapped
     return decorator
 
 
 def destino_inicio():
-    """Envía a cada cuenta a su pantalla inicial según el rol asignado."""
-    rol = getattr(flask_login.current_user, 'rol', None)
-    destinos = {
-        'admin': 'dashboard.menu_inicio',
-        'inventario': 'inventory.listar_inventario',
-        'ventas': 'quotes.listar_cotizaciones',
-        'caja': 'cash_closing.cierre_caja',
-    }
-    return redirect(url_for(destinos.get(rol, 'dashboard.menu_inicio')))
+    """Envía a todas las cuentas operativas al panel principal."""
+    return redirect(url_for('dashboard.menu_inicio'))
 
 
 bp = Blueprint('auth', __name__)

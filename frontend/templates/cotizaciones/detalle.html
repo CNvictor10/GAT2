@@ -79,13 +79,11 @@
                         <dd class="col-sm-7">
                             <div class="d-flex align-items-center flex-wrap gap-2">
                                 <span class="quote-readonly">{{ cotizacion[18] or cotizacion[8] }}</span>
-                                {% if current_user.rol == 'admin' %}
                                 <button type="button" class="btn btn-sm btn-outline-primary quote-readonly" data-bs-toggle="modal" data-bs-target="#editarVendedorModal">
                                     <i class="fas fa-user-edit me-1"></i>Editar vendedor
                                 </button>
-                                {% endif %}
                             </div>
-                            {% if current_user.rol == 'admin' and puede_editar %}
+                            {% if puede_editar %}
                             <input class="form-control form-control-sm quote-edit-control d-none mt-1" name="vendedor_nombre" value="{{ cotizacion[18] or cotizacion[8] }}" list="vendedoresSugeridosDetalle" maxlength="120" required>
                             {% endif %}
                         </dd>
@@ -110,12 +108,10 @@
         <table class="table table-striped table-hover align-middle mb-0">
             <thead class="table-dark">
                 <tr>
-                    <th style="width: 5%;">#</th>
-                    <th style="width: 25%;">{{ t('inv_col_nombre') }}</th>
-                    <th class="text-center" style="width: 10%;">Unidad</th>
-                    <th class="text-center" style="width: 10%;">{{ t('inv_col_cant') }}</th>
-                    <th class="text-end" style="width: 12%;">{{ t('inv_col_precio') }}</th>
-                    <th class="text-end" style="width: 13%;">{{ t('col_subtotal') }}</th>
+                    <th>#</th><th>{{ t('inv_col_nombre') }}</th><th class="text-center">Unidad</th>
+                    <th class="text-center">Cant.</th><th class="text-center">Und. x caja</th>
+                    <th class="text-center">Total und.</th><th class="text-end">P. unit.</th>
+                    <th class="text-end">{{ t('col_subtotal') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -125,12 +121,14 @@
                     <td class="fw-bold">{{ item.nombre }}</td>
                     <td class="text-center">{{ item.unidad or 'und' }}</td>
                     <td class="text-center">{{ item.cantidad }}</td>
+                    <td class="text-center">{{ item.unidades_por_caja or 1 }}</td>
+                    <td class="text-center">{{ item.cantidad * (item.unidades_por_caja or 1) }}</td>
                     <td class="text-end">S/ {{ item.precio|dinero }}</td>
-                    <td class="text-end fw-bold text-dark">S/ {{ (item.cantidad * item.precio)|dinero }}</td>
+                    <td class="text-end fw-bold text-dark">S/ {{ (item.cantidad * (item.unidades_por_caja or 1) * item.precio)|dinero }}</td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center text-muted py-4">
+                    <td colspan="8" class="text-center text-muted py-4">
                         <i class="fas fa-inbox fa-2x d-block mb-2"></i>
                         {{ t('msg_no_hay_productos') }}
                     </td>
@@ -139,7 +137,7 @@
             </tbody>
             <tfoot>
                 <tr class="table-light border-top">
-                    <th colspan="5" class="text-end text-uppercase fw-bold py-3">Total de la cotización:</th>
+                    <th colspan="7" class="text-end text-uppercase fw-bold py-3">Total de la cotización:</th>
                     <th class="text-end text-success fw-bold py-3 text-nowrap">S/ {{ cotizacion[6]|dinero }}</th>
                 </tr>
             </tfoot>
@@ -156,12 +154,19 @@
                 </button>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-2">
-                    <thead><tr><th>#</th><th>Producto</th><th>Unidad</th><th class="text-center">Cantidad</th><th class="text-end">Precio unitario</th><th class="text-end">Subtotal</th><th></th></tr></thead>
+                <table id="tablaEdicionProductosDetalle" class="table table-sm align-middle mb-2">
+                    <thead><tr>
+                        <th>#</th><th>Nombre</th><th>Unidad</th><th class="text-center">Cant.</th>
+                        <th class="text-center">Und. x caja</th><th class="text-center">Total und.</th>
+                        <th class="text-end">P. unit.</th><th class="text-end">Subtotal</th><th></th>
+                    </tr></thead>
                     <tbody id="filasProductosEdicion"></tbody>
+                    <tfoot class="table-light"><tr>
+                        <th colspan="7" class="text-end text-uppercase">Total de la cotización:</th>
+                        <th class="text-end text-success text-nowrap">S/ <span id="totalEdicionDetalle">0.00</span></th><th></th>
+                    </tr></tfoot>
                 </table>
             </div>
-            <div class="text-end fw-bold fs-5 text-success">Total: S/ <span id="totalEdicionDetalle">0.00</span></div>
             <div id="productEditFeedback" class="small text-success mt-1" aria-live="polite"></div>
             <input type="hidden" name="productos_seleccionados" id="productosSeleccionadosDetalle">
             <input type="hidden" name="origen_detalle" value="1">
@@ -183,17 +188,13 @@
                         <button type="submit" id="btnGuardarEnDetalle" name="accion" value="guardar" class="btn btn-sm btn-success fw-bold px-3 shadow-sm">
                             <i class="fas fa-save me-1"></i>{{ t('btn_guardar') }}
                         </button>
-                        {% if current_user.rol == 'admin' %}
                         <button type="submit" id="btnGuardarPdfEnDetalle" name="accion" value="guardar_pdf" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
                             <i class="fas fa-print me-1"></i>Guardar e imprimir PDF
                         </button>
                         {% endif %}
-                        {% endif %}
-                        {% if current_user.rol == 'admin' %}
-                        <a href="{{ url_for('quotes.exportar_cotizacion_pdf', id=cotizacion[0]) }}" class="btn btn-sm btn-secondary fw-bold px-3 shadow-sm" target="_blank" rel="noopener">
+                        <a href="{{ url_for('quotes.exportar_cotizacion_pdf', id=cotizacion[0]) }}" onclick="this.href=this.href.split('?')[0]+'?v='+Date.now()" class="btn btn-sm btn-secondary fw-bold px-3 shadow-sm" target="_blank" rel="noopener">
                             <i class="fas fa-print"></i> Imprimir PDF
                         </a>
-                        {% endif %}
                         <a href="{{ url_for('quotes.listar_cotizaciones') }}" class="btn btn-sm btn-outline-primary fw-bold px-3 shadow-sm">
                             <i class="fas fa-arrow-left"></i> {{ t('btn_volver') }}
                         </a>
@@ -219,7 +220,7 @@
                 <select id="productoInventarioDetalle" class="form-select">
                     <option value="">Selecciona un producto</option>
                     {% for producto in productos_inventario %}
-                    <option value="{{ producto[0] }}" data-nombre="{{ producto[1] }}" data-precio="{{ producto[2] }}" data-costo="{{ producto[3] or 0 }}">{{ producto[1] }} (S/ {{ producto[2]|dinero }})</option>
+                    <option value="{{ producto[0] }}" data-nombre="{{ producto[1] }}" data-precio="{{ producto[2] }}" data-costo="{{ producto[3] or 0 }}" data-unidades-por-caja="{{ producto[4] or 1 }}">{{ producto[1] }} (S/ {{ producto[2]|dinero }})</option>
                     {% endfor %}
                 </select>
                 <div class="row g-2 mt-1">
@@ -233,7 +234,6 @@
     </div>
     {% endif %}
     </form>
-    {% if current_user.rol == 'admin' %}
     <datalist id="vendedoresSugeridosDetalle">
         {% for vendedor in vendedores_sugeridos %}
         <option value="{{ vendedor }}"></option>
@@ -264,7 +264,6 @@
             </form>
         </div></div>
     </div>
-    {% endif %}
 </div>
 {% endblock %}
 
@@ -291,6 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
         nombre: item.nombre,
         unidad: item.unidad || 'und',
         cantidad: Number(item.cantidad) || 1,
+        unidades_por_caja: Math.max(1, Number.parseInt(item.unidades_por_caja, 10) || 1),
         precio: Number(item.precio) || 0,
         costo: Number(item.costo) || 0
     }));
@@ -327,6 +327,25 @@ document.addEventListener('DOMContentLoaded', () => {
             unit.value = product.unidad || 'und';
             unit.addEventListener('change', () => product.unidad = unit.value);
             unitCell.append(unit);
+
+            const unitsPerBoxCell = document.createElement('td');
+            const unitsPerBoxInput = document.createElement('input');
+            unitsPerBoxInput.type = 'number';
+            unitsPerBoxInput.min = '1';
+            unitsPerBoxInput.step = '1';
+            unitsPerBoxInput.value = product.unidades_por_caja;
+            unitsPerBoxInput.className = 'form-control form-control-sm text-center';
+            unitsPerBoxInput.setAttribute('aria-label', 'Unidades por caja');
+            unitsPerBoxInput.addEventListener('input', () => {
+                product.unidades_por_caja = Math.max(1, Number.parseInt(unitsPerBoxInput.value, 10) || 1);
+                updateTotals();
+            });
+            unitsPerBoxCell.append(unitsPerBoxInput);
+            const totalUnitsCell = document.createElement('td');
+            totalUnitsCell.className = 'text-center';
+            totalUnitsCell.id = `totalUnidadesDetalle-${product.tempId}`;
+            totalUnitsCell.textContent = String(product.cantidad * product.unidades_por_caja);
+
             const priceCell = document.createElement('td');
             const price = document.createElement('input');
             price.type = 'number'; price.min = '0.01'; price.step = '0.01'; price.value = product.precio.toFixed(2);
@@ -335,15 +354,15 @@ document.addEventListener('DOMContentLoaded', () => {
             priceCell.append(price);
             const subtotalCell = document.createElement('td');
             subtotalCell.className = 'text-end text-nowrap fw-bold';
-            subtotalCell.innerHTML = `S/ <span id="subtotalDetalle-${product.tempId}">${money(product.cantidad * product.precio)}</span>`;
-            total += product.cantidad * product.precio;
+            subtotalCell.innerHTML = `S/ <span id="subtotalDetalle-${product.tempId}">${money(product.cantidad * product.unidades_por_caja * product.precio)}</span>`;
+            total += product.cantidad * product.unidades_por_caja * product.precio;
             const removeCell = document.createElement('td');
             const remove = document.createElement('button');
             remove.type = 'button'; remove.className = 'btn btn-sm btn-outline-danger'; remove.title = 'Quitar producto';
             remove.innerHTML = '<i class="fas fa-trash"></i>';
             remove.addEventListener('click', () => { products.splice(products.indexOf(product), 1); renderProducts(); });
             removeCell.append(remove);
-            tr.append(number, name, unitCell, quantityCell, priceCell, subtotalCell, removeCell);
+            tr.append(number, name, unitCell, quantityCell, unitsPerBoxCell, totalUnitsCell, priceCell, subtotalCell, removeCell);
             rows.append(tr);
         });
         totalDisplay.textContent = money(total);
@@ -352,10 +371,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateTotals() {
         let total = 0;
         products.forEach(product => {
-            const subtotal = product.cantidad * product.precio;
+            const subtotal = product.cantidad * product.unidades_por_caja * product.precio;
             total += subtotal;
             const cell = document.getElementById(`subtotalDetalle-${product.tempId}`);
             if (cell) cell.textContent = money(subtotal);
+            const unitsCell = document.getElementById(`totalUnidadesDetalle-${product.tempId}`);
+            if (unitsCell) unitsCell.textContent = String(product.cantidad * product.unidades_por_caja);
         });
         totalDisplay.textContent = money(total);
     }
@@ -398,6 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = Number(option.value);
             const nombre = option.dataset.nombre || option.textContent.trim();
             const costo = Number(document.getElementById('costoProductoDetalle').value) || 0;
+            const unidadesPorCaja = Math.max(1, Number.parseInt(option.dataset.unidadesPorCaja, 10) || 1);
             const existing = products.find(product => Number(product.id) === id);
             if (existing) {
                 existing.cantidad += quantity;
@@ -406,7 +428,8 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 products.push({
                     tempId: nextId++, id, nombre,
-                    cantidad: quantity, precio, unidad: 'und', costo
+                    cantidad: quantity, precio, unidad: 'und', costo,
+                    unidades_por_caja: unidadesPorCaja
                 });
             }
 
@@ -452,7 +475,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         payload.value = JSON.stringify(products.map(product => ({
             id: product.id, cantidad: product.cantidad, precio: product.precio,
-            costo: product.costo, unidad: product.unidad
+            costo: product.costo, unidad: product.unidad,
+            unidades_por_caja: product.unidades_por_caja
         })));
         try {
             sessionStorage.setItem(draftKey, JSON.stringify({
@@ -500,6 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 {% block styles %}
 <style>
+    #tablaEdicionProductosDetalle { min-width:1050px; }
     .estado-badge {
         padding: 0.4rem 0.8rem;
         border-radius: 50rem;

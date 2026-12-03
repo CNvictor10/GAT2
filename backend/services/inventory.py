@@ -26,7 +26,7 @@ def crear_producto(datos):
                 datos['precio_unitario'],
                 datos['umbral_stock'],
                 0,
-                0,
+                datos.get('unidades_por_caja', 1),
                 datos.get('imagen', ''),
             ),
         )
@@ -57,7 +57,7 @@ def actualizar_producto(producto_id, datos):
                 datos['precio_unitario'],
                 datos['umbral_stock'],
                 datos['costo_adquisicion'],
-                0,
+                datos.get('unidades_por_caja', 1),
                 datos['imagen'],
                 producto_id,
             ),

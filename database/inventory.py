@@ -23,7 +23,8 @@ def obtener_inventario_desde_bd():
         cursor = conn.cursor()
         cursor.execute("""
             SELECT id, nombre, nombre_en, nombre_zh, descripcion,
-                   cantidad, precio_unitario, precio_unidad, umbral_stock, costo_adquisicion, imagen
+                   cantidad, precio_unitario, precio_unidad, umbral_stock, costo_adquisicion,
+                   unidades_por_caja, imagen
             FROM inventario
             ORDER BY nombre
         """)
@@ -40,7 +41,8 @@ def obtener_inventario_desde_bd():
             'precio_unidad': precio_producto_unitario(row[6], row[7]),
                 'umbral_stock': row[8] or 5,
                 'costo_adquisicion': row[9] or 0,
-                'imagen': row[10] or ''
+                'unidades_por_caja': row[10] or 0,
+                'imagen': row[11] or ''
             })
         conn.close()
         return productos
@@ -105,7 +107,8 @@ def buscar_productos_bd(query):
     query = f"%{query}%"
     cursor.execute("""
         SELECT id, nombre, nombre_en, nombre_zh, descripcion,
-               cantidad, precio_unitario, precio_unidad, umbral_stock, costo_adquisicion, imagen
+               cantidad, precio_unitario, precio_unidad, umbral_stock, costo_adquisicion,
+               unidades_por_caja, imagen
         FROM inventario
         WHERE nombre LIKE ? OR descripcion LIKE ? OR nombre_en LIKE ? OR nombre_zh LIKE ?
         ORDER BY nombre
@@ -123,7 +126,8 @@ def buscar_productos_bd(query):
                 'precio_unidad': precio_producto_unitario(row[6], row[7]),
             'umbral_stock': row[8] or 5,
             'costo_adquisicion': row[9] or 0,
-            'imagen': row[10] or ''
+            'unidades_por_caja': row[10] or 0,
+            'imagen': row[11] or ''
         })
     conn.close()
     return productos

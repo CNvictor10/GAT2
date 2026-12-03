@@ -99,7 +99,10 @@
     <strong>Cierre pendiente:</strong> registra el conteo físico de la caja del {{ fecha_hoy }} para completar su cierre. El formulario del día actual se mantiene separado.
 </div>
 {% elif cierre_ya_registrado %}
-<div class="alert alert-success" role="status">La caja del {{ fecha_hoy }} ya tiene un cierre registrado.</div>
+<div class="alert alert-success" role="status">
+    La caja del {{ fecha_hoy }} ya tiene un cierre registrado.
+    {% if cierre_automatico %}<span>Se calculó automáticamente con el saldo teórico, sin conteo físico.</span>{% endif %}
+</div>
 {% endif %}
 
 <div class="row g-4">
@@ -117,11 +120,12 @@
                     </a>
                 </div>
             </div>
+            <small id="estadoVentaManual" class="text-muted mb-3" role="status" aria-live="polite"></small>
 
             {# REGISTRO DE VENTA RÁPIDA #}
             <div class="input-group custom-input-group mb-4">
                 <span class="input-group-text bg-light fw-semibold text-muted">S/</span>
-                <input type="number" id="monto_venta" class="form-control py-2" step="0.01" placeholder="{{ t('inv_col_precio') }}" required>
+                <input type="number" id="monto_venta" class="form-control py-2" min="0.01" step="0.01" placeholder="{{ t('inv_col_precio') }}" required>
                 <select id="tipo_pago" class="form-select bg-light" style="max-width: 140px;" required>
                     <option value="Efectivo" selected>Efectivo</option>
                     <option value="Tarjeta">Tarjeta</option>
@@ -223,23 +227,24 @@
             </div>
 
             <input type="hidden" id="desglose_cotizaciones_db" value='{{ desglose_ventas | tojson }}'>
+            <input type="hidden" id="ventas_manuales_guardadas" value='{{ ventas_manuales | tojson }}'>
             {% if not cierre_ya_registrado %}
-            <form action="{{ url_for('cash_closing.cierre_caja', fecha=fecha_operativa_iso) }}" method="post" class="m-0">
+            <form id="cierre-form" action="{{ url_for('cash_closing.cierre_caja', fecha=fecha_operativa_iso) }}" method="post" class="m-0">
 
                 {# CAJA CHICA / EFECTIVO FÍSICO EXTERNO #}
                 <h3 class="h6 fw-bold text-dark mb-3"><i class="fas fa-sliders text-secondary me-2"></i>Ajustes de efectivo</h3>
                 <div class="row g-3 mb-4 p-3 rounded-3" style="background-color: #f1f5f9;">
                     <div class="col-md-4">
                         <label for="monto_apertura" class="form-label small fw-bold text-dark mb-1"><i class="fas fa-door-open me-1 text-primary"></i>Monto inicial de caja (S/)</label>
-                        <input type="number" id="monto_apertura" name="monto_apertura" class="form-control" step="0.01" value="0.00" required>
+                        <input type="number" id="monto_apertura" name="monto_apertura" class="form-control" min="0" step="0.01" value="{{ configuracion_cierre.monto_apertura|round(2) }}" required>
                     </div>
                     <div class="col-md-4">
                         <label for="ingresos_extra" class="form-label small fw-semibold text-success mb-1">{{ t('caja_ingresos') }} (S/)</label>
-                        <input type="number" id="ingresos_extra" name="ingresos_extra" class="form-control text-success fw-semibold" step="0.01" value="0.00" required>
+                        <input type="number" id="ingresos_extra" name="ingresos_extra" class="form-control text-success fw-semibold" min="0" step="0.01" value="{{ configuracion_cierre.ingresos_extra|round(2) }}" required>
                     </div>
                     <div class="col-md-4">
                         <label for="egresos" class="form-label small fw-semibold text-danger mb-1">{{ t('caja_egresos') }} (S/)</label>
-                        <input type="number" id="egresos" name="egresos" class="form-control text-danger fw-semibold" step="0.01" value="0.00" required>
+                        <input type="number" id="egresos" name="egresos" class="form-control text-danger fw-semibold" min="0" step="0.01" value="{{ configuracion_cierre.egresos|round(2) }}" required>
                     </div>
                 </div>
 
@@ -280,8 +285,8 @@
                 <input type="hidden" id="diferencia_total" name="diferencia_total" value="0.00">
                 <input type="hidden" id="diferencia_total_hidden" name="diferencia_total_hidden" value="0.00">
                 <input type="hidden" id="efectivo_cotizaciones_db" value="{{ efectivo_cotizaciones_db | round(2) }}">
-                <input type="hidden" id="otros_medios_cotizaciones_db" value="{{ otros_medios_cotizaciones_db|dinero }}">
-                <input type="hidden" id="total_cotizaciones_db" value="{{ total_cot|dinero }}">
+                <input type="hidden" id="otros_medios_cotizaciones_db" value="{{ otros_medios_cotizaciones_db | round(2) }}">
+                <input type="hidden" id="total_cotizaciones_db" value="{{ total_cot | round(2) }}">
                 <input type="hidden" id="cogs_registrado_hidden" name="cogs_registrado_hidden" value="{{ total_cogs|dinero }}">
                 <input type="hidden" id="desglose_pagos_json" name="desglose_pagos_json" value="{}">
                 <input type="hidden" id="total_ventas_teorico" name="total_ventas_teorico" value="0.00">
@@ -314,7 +319,7 @@
         <thead><tr><th>N.º</th><th>Fecha de cierre</th><th>Total vendido</th><th>Diferencia</th><th>Responsable</th><th class="text-end">Detalle</th></tr></thead>
         <tbody>{% for item in cierres_recientes %}<tr>
             <td class="fw-semibold">#{{ item.id }}</td>
-            <td>{{ item.fecha }}</td><td>S/ {{ (item.total_ventas or 0)|dinero }}</td>
+            <td>{{ item.fecha }}{% if item.automatico %}<span class="badge bg-info-subtle text-info-emphasis ms-2">Automático</span>{% endif %}</td><td>S/ {{ (item.total_ventas or 0)|dinero }}</td>
             <td>S/ {{ (item.diferencia or 0)|dinero }}</td><td>{{ item.nombre }}</td>
             <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-primary btn-detalle-cierre" data-bs-toggle="modal" data-bs-target="#detalleCierreModal" data-id="{{ item.id }}" data-fecha="{{ item.fecha }}" data-pdf-url="{{ url_for('cash_closing.exportar_detalle_cierre_pdf', cierre_id=item.id) }}" data-cotizaciones='{{ item.cotizaciones_dia | tojson | safe }}'>
@@ -396,25 +401,14 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    const STORAGE_SCOPE = {{ fecha_operativa_iso | tojson }};
-    const STORAGE_KEY_VENTAS = `ventasDiarias:${STORAGE_SCOPE}`;
-    const STORAGE_KEY_APERTURA = `montoApertura:${STORAGE_SCOPE}`;
-    const STORAGE_KEY_INGRESOS = `ingresosExtra:${STORAGE_SCOPE}`;
-    const STORAGE_KEY_EGRESOS = `egresos:${STORAGE_SCOPE}`;
-    const STORAGE_KEY_EFECTIVO_CAJA = `efectivoCajaActual:${STORAGE_SCOPE}`;
-    [
-        'ventasDiarias',
-        'montoApertura',
-        'ingresosExtra',
-        'egresos',
-        'ultimoCierreGuardado',
-        'efectivoCajaActual'
-    ].forEach(key => sessionStorage.removeItem(key));
     const MODOS_PAGO = ['Efectivo', 'Tarjeta', 'Yape', 'Plin', 'Transferencia'];
 
-    let ventasDiarias = JSON.parse(sessionStorage.getItem(STORAGE_KEY_VENTAS)) || [];
+    let ventasDiarias = JSON.parse(document.getElementById('ventas_manuales_guardadas').value || '[]')
+        .map(venta => ({
+            ...venta,
+            hora: venta.hora || String(venta.fecha || '').slice(11, 16)
+        }));
     let totales = {};
-    let siguienteId = ventasDiarias.length > 0 ? Math.max(...ventasDiarias.map(v => v.id)) + 1 : 1;
 
     MODOS_PAGO.forEach(modo => totales[modo] = 0);
 
@@ -428,7 +422,8 @@ document.addEventListener('DOMContentLoaded', function() {
         ingresosExtraInput: document.getElementById('ingresos_extra'),
         egresosInput: document.getElementById('egresos'),
         efectivoEnCajaInput: document.getElementById('efectivo_en_caja'),
-        cierreForm: document.querySelector("form"),
+        cierreForm: document.getElementById('cierre-form'),
+        estadoVentaManual: document.getElementById('estadoVentaManual'),
         efectivoTeoricoVentasDisplay: document.getElementById('efectivo_teorico_ventas_display'),
         totalOtrosMediosDisplay: document.getElementById('total_otros_medios_display'),
         efectivoTeoricoFinalDisplay: document.getElementById('efectivo_teorico_final_display'),
@@ -449,6 +444,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (!DOM.cierreForm) {
         const desgloseCerrado = JSON.parse(DOM.desgloseCotizacionesDB.value || '{}');
+        ventasDiarias.forEach(venta => {
+            desgloseCerrado[venta.tipo_pago] = (desgloseCerrado[venta.tipo_pago] || 0) + Number(venta.monto || 0);
+            DOM.tablaVentasManualBody.insertAdjacentHTML('beforeend', renderizarFilaManual(venta, false));
+        });
         let totalCerrado = 0;
         Object.entries(desgloseCerrado).forEach(([metodo, monto]) => {
             const valor = parseFloat(monto) || 0;
@@ -469,25 +468,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }).format(number);
     }
 
-    function guardarVentas() {
-        sessionStorage.setItem(STORAGE_KEY_VENTAS, JSON.stringify(ventasDiarias));
-    }
-
-    function guardarDetalleCaja() {
-        sessionStorage.setItem(STORAGE_KEY_APERTURA, DOM.montoAperturaInput.value);
-        sessionStorage.setItem(STORAGE_KEY_INGRESOS, DOM.ingresosExtraInput.value);
-        sessionStorage.setItem(STORAGE_KEY_EGRESOS, DOM.egresosInput.value);
-        sessionStorage.setItem(STORAGE_KEY_EFECTIVO_CAJA, DOM.efectivoEnCajaInput.value);
-    }
-
-    function cargarDetalleCaja() {
-        DOM.montoAperturaInput.value = sessionStorage.getItem(STORAGE_KEY_APERTURA) || '0.00';
-        DOM.ingresosExtraInput.value = sessionStorage.getItem(STORAGE_KEY_INGRESOS) || '0.00';
-        DOM.egresosInput.value = sessionStorage.getItem(STORAGE_KEY_EGRESOS) || '0.00';
-        DOM.efectivoEnCajaInput.value = sessionStorage.getItem(STORAGE_KEY_EFECTIVO_CAJA) || '0.00';
-    }
-
-    function renderizarFilaManual(venta) {
+    function renderizarFilaManual(venta, permitirEliminar = true) {
         return `
             <tr data-id="${venta.id}" style="border-bottom: 1px solid #f1f5f9;">
                 <td class="ps-3 fw-bold text-dark">S/ ${formatCurrency(venta.monto)}</td>
@@ -497,9 +478,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 </td>
                 <td class="text-center text-muted">${venta.hora}</td>
                 <td class="text-center pe-3">
-                    <button class="btn btn-sm btn-link text-danger p-0 btn-eliminar" data-id="${venta.id}" style="text-decoration: none;">
+                    ${permitirEliminar ? `<button class="btn btn-sm btn-link text-danger p-0 btn-eliminar" data-id="${venta.id}" style="text-decoration: none;">
                         <i class="fas fa-trash-alt"></i>
-                    </button>
+                    </button>` : ''}
                 </td>
             </tr>
         `;
@@ -584,51 +565,111 @@ document.addEventListener('DOMContentLoaded', function() {
         aplicarColoresDiferencia(DOM.diferenciaInput, diferencia);
     }
 
-    DOM.agregarVentaBtn.addEventListener('click', () => {
+    async function solicitarCaja(url, method, datos) {
+        const token = DOM.cierreForm.querySelector('input[name="_csrf_token"]')?.value;
+        const respuesta = await fetch(url, {
+            method,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': token || ''
+            },
+            body: datos ? JSON.stringify(datos) : undefined
+        });
+        const resultado = await respuesta.json();
+        if (!respuesta.ok || !resultado.success) {
+            throw new Error(resultado.message || 'No se pudo guardar el movimiento de caja.');
+        }
+        return resultado;
+    }
+
+    DOM.agregarVentaBtn.addEventListener('click', async () => {
         const monto = parseFloat(DOM.montoVentaInput.value);
         if (isNaN(monto) || monto <= 0) return alert('Monto inválido');
-
-        const venta = {
-            id: siguienteId++,
-            monto: monto,
-            tipo_pago: DOM.tipoPagoSelect.value
-        };
-        // Corregido: Se asigna la string formateada directamente sin el bug de sintaxis previo
-        venta.hora = new Date().toLocaleTimeString('{{ locale_actual }}', { hour: '2-digit', minute: '2-digit' });
-        ventasDiarias.push(venta);
-        DOM.tablaVentasManualBody.insertAdjacentHTML('beforeend', renderizarFilaManual(venta));
-        DOM.montoVentaInput.value = '';
-        recalcularTotales();
-        guardarVentas();
-    });
-
-    [DOM.montoAperturaInput, DOM.ingresosExtraInput, DOM.egresosInput, DOM.efectivoEnCajaInput].forEach(el => {
-        el.addEventListener('input', () => {
-            guardarDetalleCaja();
+        DOM.agregarVentaBtn.disabled = true;
+        DOM.estadoVentaManual.textContent = 'Guardando venta...';
+        try {
+            const resultado = await solicitarCaja(
+                {{ url_for('cash_closing.registrar_venta_manual_caja') | tojson }},
+                'POST',
+                {
+                    fecha_operativa: {{ fecha_operativa_iso | tojson }},
+                    monto,
+                    tipo_pago: DOM.tipoPagoSelect.value
+                }
+            );
+            ventasDiarias.push(resultado.venta);
+            DOM.tablaVentasManualBody.insertAdjacentHTML('beforeend', renderizarFilaManual(resultado.venta));
+            DOM.montoVentaInput.value = '';
+            DOM.estadoVentaManual.textContent = 'Venta guardada en el servidor.';
+            DOM.estadoVentaManual.classList.remove('text-danger');
             recalcularTotales();
-        });
-    });
-
-    DOM.tablaVentasManualBody.addEventListener('click', (e) => {
-        const btnEliminar = e.target.closest('.btn-eliminar');
-        if (btnEliminar) {
-            const id = parseInt(btnEliminar.dataset.id);
-            ventasDiarias = ventasDiarias.filter(v => v.id !== id);
-            btnEliminar.closest('tr').remove();
-            recalcularTotales();
-            guardarVentas();
+        } catch (error) {
+            DOM.estadoVentaManual.textContent = error.message;
+            DOM.estadoVentaManual.classList.add('text-danger');
+        } finally {
+            DOM.agregarVentaBtn.disabled = false;
         }
     });
 
-    DOM.cierreForm.addEventListener('submit', () => {
-        sessionStorage.removeItem(STORAGE_KEY_VENTAS);
-        sessionStorage.removeItem(STORAGE_KEY_INGRESOS);
-        sessionStorage.removeItem(STORAGE_KEY_EGRESOS);
-        sessionStorage.removeItem(STORAGE_KEY_APERTURA);
-        sessionStorage.removeItem(STORAGE_KEY_EFECTIVO_CAJA);
+    let temporizadorConfiguracion = null;
+    const guardarConfiguracionServidor = async () => {
+        try {
+            await solicitarCaja(
+                {{ url_for('cash_closing.guardar_configuracion_cierre') | tojson }},
+                'POST',
+                {
+                    fecha_operativa: {{ fecha_operativa_iso | tojson }},
+                    monto_apertura: DOM.montoAperturaInput.value || '0',
+                    ingresos_extra: DOM.ingresosExtraInput.value || '0',
+                    egresos: DOM.egresosInput.value || '0'
+                }
+            );
+            DOM.estadoVentaManual.textContent = 'Datos de caja guardados en el servidor.';
+            DOM.estadoVentaManual.classList.remove('text-danger');
+        } catch (error) {
+            DOM.estadoVentaManual.textContent = error.message;
+            DOM.estadoVentaManual.classList.add('text-danger');
+        }
+    };
+
+    [DOM.montoAperturaInput, DOM.ingresosExtraInput, DOM.egresosInput].forEach(el => {
+        el.addEventListener('input', () => {
+            window.clearTimeout(temporizadorConfiguracion);
+            temporizadorConfiguracion = window.setTimeout(guardarConfiguracionServidor, 400);
+            recalcularTotales();
+        });
+        el.addEventListener('change', () => {
+            window.clearTimeout(temporizadorConfiguracion);
+            guardarConfiguracionServidor();
+        });
     });
 
-    cargarDetalleCaja();
+    DOM.efectivoEnCajaInput.addEventListener('input', recalcularTotales);
+
+    DOM.tablaVentasManualBody.addEventListener('click', async (e) => {
+        const btnEliminar = e.target.closest('.btn-eliminar');
+        if (btnEliminar) {
+            btnEliminar.disabled = true;
+            try {
+                const urlEliminar = {{ url_for('cash_closing.quitar_venta_manual_caja', venta_id='__venta_id__') | tojson }};
+                await solicitarCaja(
+                    urlEliminar.replace('__venta_id__', encodeURIComponent(btnEliminar.dataset.id)),
+                    'DELETE'
+                );
+                const id = btnEliminar.dataset.id;
+                ventasDiarias = ventasDiarias.filter(venta => String(venta.id) !== String(id));
+                btnEliminar.closest('tr').remove();
+                recalcularTotales();
+                DOM.estadoVentaManual.textContent = 'Venta manual eliminada.';
+                DOM.estadoVentaManual.classList.remove('text-danger');
+            } catch (error) {
+                DOM.estadoVentaManual.textContent = error.message;
+                DOM.estadoVentaManual.classList.add('text-danger');
+                btnEliminar.disabled = false;
+            }
+        }
+    });
+
     DOM.tablaVentasManualBody.innerHTML = '';
     ventasDiarias.forEach(v => DOM.tablaVentasManualBody.insertAdjacentHTML('beforeend', renderizarFilaManual(v)));
     recalcularTotales();

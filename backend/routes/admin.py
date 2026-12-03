@@ -8,7 +8,7 @@ import sqlite3
 from database import crear_conexion
 from werkzeug.security import generate_password_hash
 
-from backend.routes.auth import admin_required
+from backend.routes.auth import admin_required, role_required
 
 ROLES = {'usuario'}
 
@@ -38,7 +38,7 @@ def administrar_usuarios():
 
 
 @bp.route('/admin/razones-sociales')
-@admin_required
+@role_required('admin')
 def administrar_razones_sociales():
     conn = crear_conexion()
     razones = conn.execute(
@@ -50,7 +50,7 @@ def administrar_razones_sociales():
 
 
 @bp.route('/admin/razones-sociales/crear', methods=['POST'])
-@admin_required
+@role_required('admin')
 def crear_razon_social():
     nombre = request.form.get('nombre', '').strip()
     ruc = request.form.get('ruc', '').strip()
@@ -81,7 +81,7 @@ def crear_razon_social():
 
 
 @bp.route('/admin/razones-sociales/<int:razon_id>/actualizar', methods=['POST'])
-@admin_required
+@role_required('admin')
 def actualizar_razon_social(razon_id):
     nombre = request.form.get('nombre', '').strip()
     ruc = request.form.get('ruc', '').strip()

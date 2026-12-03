@@ -18,7 +18,7 @@ from werkzeug.utils import secure_filename
 
 from database import crear_conexion
 
-from backend.routes.auth import admin_required
+from backend.routes.auth import role_required
 
 
 def _filtros_importaciones():
@@ -145,7 +145,7 @@ def _siguiente_numero_importacion(conn):
 bp = Blueprint('importations', __name__)
 
 @bp.route('/importaciones')
-@admin_required
+@role_required('admin')
 def listar_importaciones():
     conn = crear_conexion()
     query, canal, where_sql, parametros = _filtros_importaciones()
@@ -184,7 +184,7 @@ def listar_importaciones():
 
 
 @bp.route('/importaciones/nueva', methods=['GET', 'POST'])
-@admin_required
+@role_required('admin')
 def nueva_importacion():
     conn = crear_conexion()
     if request.method == 'POST':
@@ -237,7 +237,7 @@ def nueva_importacion():
 
 
 @bp.route('/importaciones/<int:importacion_id>/editar', methods=['GET', 'POST'])
-@admin_required
+@role_required('admin')
 def editar_importacion(importacion_id):
     conn = crear_conexion()
     existente = conn.execute(
@@ -284,7 +284,7 @@ def editar_importacion(importacion_id):
 
 
 @bp.route('/importaciones/exportar_excel')
-@admin_required
+@role_required('admin')
 def exportar_importaciones_excel():
     conn = crear_conexion()
     _, _, where_sql, parametros = _filtros_importaciones()
@@ -333,7 +333,7 @@ def exportar_importaciones_excel():
 
 
 @bp.route('/importaciones/exportar_pdf')
-@admin_required
+@role_required('admin')
 def exportar_importaciones_pdf():
     conn = crear_conexion()
     _, canal, where_sql, parametros = _filtros_importaciones()
@@ -447,7 +447,7 @@ def exportar_importaciones_pdf():
 
 
 @bp.route('/api/dashboard_importaciones')
-@admin_required
+@role_required('admin')
 def api_dashboard_importaciones():
     conn = crear_conexion()
     resumen = conn.execute(

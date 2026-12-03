@@ -9,7 +9,9 @@
             <h1 class="h3 mb-1">Razones sociales</h1>
             <p class="text-muted mb-0">Configura los datos que se guardan en cada cotización y en su PDF.</p>
         </div>
+        {% if current_user.rol == 'admin' and current_user.id|string == admin_principal_id|string %}
         <a href="{{ url_for('admin.administrar_usuarios') }}" class="btn btn-outline-secondary">Administrar usuarios</a>
+        {% endif %}
     </div>
 
     <div class="alert alert-info">Agrega aquí las dos empresas. El nombre legal y RUC quedarán registrados en la cotización; teléfono y medios de pago son opcionales.</div>
